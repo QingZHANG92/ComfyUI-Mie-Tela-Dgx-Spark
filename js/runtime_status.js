@@ -6,6 +6,21 @@ stylesheet.rel = "stylesheet";
 stylesheet.href = new URL("./runtime_status.css", import.meta.url).href;
 document.head.append(stylesheet);
 
+let managementCheck;
+function checkManagement(node) {
+    // Check the server architecture, which can differ from the browser host.
+    managementCheck ??= api.fetchApi("/mie/tela/check-runtime?action=builds", {
+        method: "POST", signal: AbortSignal.timeout(10000),
+    }).then(response => response.ok ? response.json() : null).catch(() => null)
+        .finally(() => { managementCheck = null; });
+    managementCheck.then(result => {
+        if (!result?.external) return;
+        // Update Tela also opens the local picker for external builds.
+        node.telaRollbackButton.disabled = true;
+        node.telaRollbackButton.tooltip = result.reason;
+    });
+}
+
 function mountStatus(node) {
     if (node.telaRuntimePanel) return node.telaRuntimePanel;
 
@@ -17,20 +32,41 @@ function mountStatus(node) {
         <progress data-role="progress" aria-label="Runtime check progress" hidden></progress>
         <p data-role="phase" hidden></p>
         <p data-role="summary" hidden></p>
-        <div data-role="builds" hidden>
-            <p data-role="driver"></p>
+        <div data-role="preview" class="tela-change-preview" hidden>
+            <p><b>Current version</b><span data-role="current"></span></p>
+            <p><b>Target version</b><span data-role="target"></span></p>
+            <p data-role="prompt"></p>
             <div class="tela-runtime-build-controls">
-                <label>CUDA build <select data-role="build"></select></label>
-                <button type="button" data-role="install">Install selected build</button>
+                <button type="button" data-role="cancel">Cancel</button>
+                <button type="button" data-role="confirm"></button>
             </div>
-            <p data-role="buildReason" hidden></p>
         </div>
-        <div data-role="download" hidden>
-            <div class="tela-runtime-links">
-                <a data-role="official" target="_blank" rel="noopener noreferrer">Download Tela</a>
+        <div data-role="builds" class="tela-update-options" hidden>
+            <p data-role="notice" hidden></p>
+            <div data-role="managed">
+                <div class="tela-runtime-build-controls">
+                    <button type="button" data-role="install">Install / update</button>
+                    <select aria-label="CUDA build" data-role="build"></select>
+                </div>
+                <p>For a first install or a regular update. Tela downloads automatically for the selected CUDA build.</p>
+                <p data-role="driver"></p>
+                <p data-role="buildReason" hidden></p>
             </div>
-            <p data-role="instruction"></p>
-            <code data-role="folder"></code>
+            <div data-role="offline">
+                <div class="tela-runtime-build-controls">
+                    <button type="button" data-role="archive">Import archive…</button>
+                    <a data-role="official" target="_blank" rel="noopener noreferrer">Official download</a>
+                    <input type="file" data-role="file" accept=".zip,.tar.gz" hidden>
+                </div>
+                <p>Already downloaded Tela? Select the original ZIP or TAR.GZ. The server detects its version and CUDA build.</p>
+            </div>
+            <div data-role="custom">
+                <div class="tela-runtime-build-controls">
+                    <button type="button" data-role="pick"></button>
+                    <button type="button" data-role="disconnect" hidden>Disconnect</button>
+                </div>
+                <p data-role="pickHelp"></p>
+            </div>
         </div>`;
     const details = document.createElement("details");
     details.hidden = true;
@@ -42,11 +78,22 @@ function mountStatus(node) {
     panel.card = card;
     panel.diagnostic = details;
     panel.install.addEventListener("click", () => checkRuntime(node, "update", panel.build.value));
+    panel.archive.addEventListener("click", () => panel.file.click());
+    panel.file.addEventListener("change", () => {
+        const file = panel.file.files[0];
+        panel.file.value = "";
+        if (file) checkRuntime(node, "archive", null, file);
+    });
+    panel.pick.addEventListener("click", () => checkRuntime(node, "pick"));
+    panel.disconnect.addEventListener("click", () => checkRuntime(node, "disconnect"));
     node.telaRuntimePanel = panel;
     node.addDOMWidget("Tela runtime status", "tela-runtime-status", card, {
         serialize: false,
         hideOnZoom: false,
-        getMinHeight: () => panel.download.hidden && panel.builds.hidden ? 115 : 225,
+        getMinHeight: () => {
+            if (!panel.preview.hidden) return Math.max(215, panel.preview.offsetHeight + 55);
+            return panel.builds.hidden ? 125 : Math.max(215, panel.builds.offsetHeight + 55);
+        },
     });
     const [width, height] = node.computeSize();
     node.setSize([Math.max(345, width), height]);
@@ -65,8 +112,8 @@ function setState(node, state, title, details = "") {
     panel.details.textContent = details;
     panel.diagnostic.hidden = !details || state === "error";
     panel.diagnostic.open = false;
-    panel.download.hidden = true;
     panel.builds.hidden = true;
+    panel.preview.hidden = true;
     return panel;
 }
 
@@ -79,15 +126,12 @@ function showResult(node, result) {
         if (!result.summary) panel.diagnostic.hidden = true;
     }
     if (result.download) {
-        const { official, archive, directory } = result.download;
-        panel.download.hidden = false;
-        panel.official.href = official;
-        panel.instruction.textContent = "Place " + archive
-            + " in this folder on the ComfyUI server, then restart ComfyUI.";
-        panel.folder.textContent = directory;
+        panel.summary.hidden = false;
+        panel.summary.textContent = "No usable runtime found. Open Update Tela to choose an installation method.";
     }
     if (node.telaRollbackButton) {
-        node.telaUpdateButton.disabled = node.telaRollbackButton.disabled = Boolean(result.external);
+        node.telaRollbackButton.disabled = Boolean(result.external);
+        if (!result.external) node.telaRollbackButton.tooltip = "";
         const previous = [result.previous_version, result.previous_build].filter(Boolean).join(" ");
         node.telaRollbackButton.name = previous ? `Restore Tela ${previous}` : "Restore Previous Version";
     }
@@ -95,8 +139,48 @@ function showResult(node, result) {
     node.setDirtyCanvas(true, true);
 }
 
+function previewChange(node, panel, event) {
+    panel.title.textContent = "Confirm runtime change";
+    panel.phase.hidden = panel.progress.hidden = true;
+    panel.current.textContent = event.current ?? "No usable version detected";
+    panel.target.textContent = event.target;
+    const actions = {
+        update: "Install",
+        rollback: "Restore",
+        archive: "Import",
+        pick: "Activate",
+    };
+    panel.confirm.textContent = actions[event.action];
+    panel.prompt.textContent = event.current === event.target
+        ? "This version and build are already active."
+        : "This changes sampling on this server. The request expires in 3 minutes.";
+    panel.preview.hidden = panel.confirm.disabled = panel.cancel.disabled = false;
+    const decide = async action => {
+        panel.confirm.disabled = panel.cancel.disabled = true;
+        try {
+            const response = await api.fetchApi(`/mie/tela/check-runtime?action=${action}`, {
+                method: "POST", headers: {"X-Mie-Tela-Token": event.token}, signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        } catch (error) {
+            if (panel.preview.hidden) return;
+            panel.prompt.textContent = "No confirmation received. Retry. " + error.message;
+            panel.confirm.disabled = panel.cancel.disabled = false;
+        }
+    };
+    panel.confirm.onclick = () => decide("confirm");
+    panel.cancel.onclick = () => decide("cancel");
+    node.setSize([node.size[0], node.computeSize()[1]]);
+    node.setDirtyCanvas(true, true);
+}
+
 function showProgress(panel, event) {
+    panel.preview.hidden = true;
+    panel.phase.hidden = panel.progress.hidden = false;
     const messages = {
+        waiting: "Waiting for the initiating user to confirm…",
+        picker: "Select bin/tela.exe or bin/tela on the ComfyUI server desktop and confirm the trusted build…",
+        checksum: "Verifying archive SHA-256…",
         cuda: "Starting Tela and checking CUDA…",
         release: "Checking approved Tela versions…",
         extract: "Extracting the verified runtime…",
@@ -133,6 +217,7 @@ async function readEvents(response, onProgress, onActivity) {
             for (const line of lines) {
                 if (!line.trim()) continue;
                 const event = JSON.parse(line);
+                if (event.event === "cancelled") return null;
                 if (event.event === "error") throw new Error(event.status);
                 if (event.event === "result") return event;
                 if (event.event === "progress") onProgress(event);
@@ -163,11 +248,28 @@ async function chooseRuntimeBuild(node) {
         node.setDirtyCanvas(true, true);
     }
     if (result.busy) return checkRuntime(node, "status");
-    if (result.external) return checkRuntime(node, "check");
-    if (!result.choices.length) return setState(node, "error", "No managed builds", result.reason);
-    if (result.choices.length < 2) return checkRuntime(node, "update");
-
-    const panel = setState(node, "choice", "Update Tela");
+    node.telaRollbackButton.disabled = Boolean(result.external);
+    node.telaRollbackButton.tooltip = result.external ? result.reason : "";
+    const panel = setState(node, "choice", "Choose how to install or update Tela");
+    const manual = result.source === "manual";
+    const override = result.source === "TELA_EXECUTABLE";
+    const executable = result.executable ?? "tela.exe";
+    const notices = {
+        manual: "Using a local program. Disconnect to restore automatic selection without deleting files.",
+        shared: "Update the shared runtime in its own folder or choose a local program.",
+        TELA_EXECUTABLE: "TELA_EXECUTABLE controls this runtime. Unset it and restart ComfyUI to switch.",
+    };
+    panel.notice.hidden = result.choices.length > 0;
+    panel.notice.textContent = notices[result.source] ?? result.reason;
+    panel.managed.hidden = panel.offline.hidden = !result.choices.length;
+    panel.custom.hidden = override;
+    panel.disconnect.hidden = !manual;
+    panel.pick.disabled = panel.disconnect.disabled = result.local === false;
+    panel.pick.textContent = `Choose ${executable}…`;
+    panel.pickHelp.textContent = `For an extracted or self-built runtime, select bin/${executable}. Keep the folder in place and update it manually.`;
+    if (result.local === false && !override) {
+        panel.pickHelp.textContent += " Open localhost on the server desktop or set TELA_EXECUTABLE.";
+    }
     panel.build.replaceChildren(...result.choices.map(choice => {
         const option = new Option(`Tela ${choice.version} · ${choice.build}`, choice.build);
         option.disabled = !choice.enabled;
@@ -177,7 +279,15 @@ async function chooseRuntimeBuild(node) {
         ?? result.choices.find(choice => choice.enabled);
     panel.build.value = selected?.build ?? "";
     panel.install.disabled = !selected;
-    panel.driver.textContent = result.driver_cuda ? `NVIDIA driver supports CUDA ${result.driver_cuda}.` : "NVIDIA driver capability unavailable.";
+    panel.driver.textContent = result.driver_cuda
+        ? `Driver supports CUDA ${result.driver_cuda}.`
+        : "NVIDIA driver capability unavailable.";
+    panel.build.onchange = () => {
+        const url = result.choices.find(choice => choice.build === panel.build.value)?.url;
+        panel.official.hidden = !url;
+        if (url) panel.official.href = url;
+    };
+    panel.build.onchange();
     const reason = result.choices.find(choice => choice.reason)?.reason;
     panel.buildReason.textContent = reason ?? "";
     panel.buildReason.hidden = !reason;
@@ -186,14 +296,15 @@ async function chooseRuntimeBuild(node) {
     node.setDirtyCanvas(true, true);
 }
 
-async function checkRuntime(node, action = "check", build) {
+async function checkRuntime(node, action = "check", build, file) {
     if (node.telaRuntimeChecking) return;
     node.telaRuntimeChecking = true;
     const controller = new AbortController();
     let timeout;
-    const limit = 95;
-    const titles = {check: "Checking runtime", update: "Updating Tela", rollback: "Restoring Tela", status: "Checking runtime update"};
-    const phases = {check: "runtime", update: "release", rollback: "rollback", status: "runtime"};
+    let limit = file ? 900 : 95;
+    const titles = {check: "Checking runtime", update: "Updating Tela", rollback: "Restoring Tela", status: "Checking runtime update",
+        pick: "Choose a trusted Tela build", disconnect: "Restoring automatic selection", archive: "Importing local archive"};
+    const phases = {check: "runtime", update: "release", rollback: "rollback", status: "runtime", pick: "picker"};
     const watch = () => {
         clearTimeout(timeout);
         timeout = setTimeout(() => controller.abort(), limit * 1000);
@@ -201,11 +312,17 @@ async function checkRuntime(node, action = "check", build) {
     try {
         const panel = setState(node, "checking", titles[action]);
         showProgress(panel, {phase: phases[action]});
+        if (file) panel.phase.textContent = `Uploading ${file.name} (${(file.size / 1048576).toFixed(1)} MiB)…`;
         watch();
         const query = new URLSearchParams({action});
         if (build) query.set("cuda", build);
         const url = `/mie/tela/check-runtime?${query}`;
-        const response = await api.fetchApi(url, {method: "POST", signal: controller.signal});
+        const options = {method: "POST", signal: controller.signal};
+        if (["archive", "pick", "disconnect"].includes(action)) options.headers = {"X-Mie-Tela-Local": "1"};
+        if (file) options.body = file;
+        const response = await api.fetchApi(url, options);
+        limit = 95;
+        watch();
         if (response.status === 404) {
             throw new Error("The check endpoint is unavailable. Restart ComfyUI after updating the plugin.");
         }
@@ -213,7 +330,16 @@ async function checkRuntime(node, action = "check", build) {
             const data = await response.json().catch(() => null);
             throw new Error(data?.status ?? "Unexpected response from ComfyUI (HTTP " + response.status + ").");
         }
-        const result = await readEvents(response, event => showProgress(panel, event), watch);
+        const result = await readEvents(response, event => {
+            if (event.phase === "confirm") return previewChange(node, panel, event);
+            panel.title.textContent = titles[action];
+            showProgress(panel, event);
+        }, watch);
+        if (!result) {
+            setState(node, "idle", "Cancelled. Runtime unchanged.");
+            node.setSize([node.size[0], node.computeSize()[1]]);
+            return;
+        }
         showResult(node, result);
     } catch (error) {
         const reason = controller.signal.aborted ? `No response from ComfyUI within ${limit} seconds.` : error.message ?? error;
@@ -237,11 +363,11 @@ app.registerExtension({
             button.serialize = false;
             const update = this.addWidget("button", "Update Tela", null, () => chooseRuntimeBuild(this), {serialize: false});
             update.serialize = false;
-            this.telaUpdateButton = update;
             this.telaRollbackButton = this.addWidget("button", "Restore Previous Version", null,
                 () => checkRuntime(this, "rollback"), {serialize: false});
             this.telaRollbackButton.serialize = false;
             mountStatus(this);
+            checkManagement(this);
             return result;
         };
 

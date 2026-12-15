@@ -80,7 +80,47 @@ class RuntimeUpdateStreamTest(unittest.IsolatedAsyncioTestCase):
                     release.set()
 
 
+class LifecycleTest(unittest.IsolatedAsyncioTestCase):
+    async def test_free_preserves_accepted_responses_and_releases_only_on_request(self):
+        residency = load_plugin_module("residency")
+        app = web.Application()
+        async def accepted(request):
+            return web.Response(text="accepted")
+        app.router.add_post("/free", accepted)
+        app.router.add_post("/api/free", accepted)
+        with patch.object(residency, "install_memory_hook"), patch.object(residency, "release_all_workers") as stop:
+            residency.register_lifecycle(types.SimpleNamespace(app=app))
+            async with TestClient(TestServer(app)) as client:
+                for body in ("", "invalid", "[]", "null", "{}", '{"free_memory":false}'):
+                    response = await client.post("/free", data=body)
+                    self.assertEqual(await response.text(), "accepted")
+                stop.assert_not_called()
+                await client.post("/free", json={"unload_models": True})
+                await client.post("/api/free", json={"free_memory": True})
+                self.assertEqual(stop.call_count, 2)
+
+
 class RuntimeNodeTest(unittest.TestCase):
+    def test_residency_capability_is_not_a_runtime_failure(self):
+        node = load_plugin_module("runtime_node")
+        residency = load_plugin_module("residency")
+        from comfy import model_management
+        gpu = dict(name="GPU", library="tela.dll", version="0.5.20", abi_version=5)
+        with (patch.object(node, "resolve_runtime", return_value=(pathlib.Path("tela.exe"), "PATH")),
+              patch.object(node, "_verify_runtime_files"),
+              patch.object(node, "probe_tela_runtime", return_value=gpu),
+              patch.object(model_management, "get_torch_device", return_value=Mock(type="cuda")) as device,
+              patch.object(residency, "_memory_hook_active", True)):
+            self.assertTrue(node.check_runtime_status()["residency_available"])
+            device.return_value = Mock(type="cpu")
+            self.assertFalse(node.check_runtime_status()["residency_available"])
+            device.return_value = Mock(type="cuda")
+            residency._memory_hook_active = False
+            result = node.check_runtime_status()
+            self.assertTrue(result["runtime_ready"])
+            self.assertFalse(result["residency_available"])
+            self.assertIn("memory hook unavailable", result["summary"])
+
     def test_imports_cleanly_when_prompt_server_instance_is_none(self):
         runtime_node = load_plugin_module("runtime_node")
         self.assertTrue(hasattr(runtime_node, "TelaCheckRuntime"))

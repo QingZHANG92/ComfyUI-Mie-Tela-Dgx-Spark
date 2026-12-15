@@ -3,7 +3,7 @@
 import atexit
 from contextlib import suppress
 from functools import wraps
-from inspect import signature
+from inspect import Parameter, signature
 import json
 import logging
 import os
@@ -261,16 +261,19 @@ atexit.register(release_all_workers)
 def install_memory_hook(model_management):
     global _memory_hook_active
 
-    original = model_management.free_memory
+    original = getattr(model_management, "free_memory", None)
     if getattr(original, "_mie_tela_memory_hook", False):
         _memory_hook_active = True
         return
-    expected = ("memory_required", "device", "keep_loaded", "for_dynamic", "pins_required", "ram_required")
     try:
-        parameters = tuple(signature(original).parameters)
+        params = tuple(signature(original).parameters.values())
     except (TypeError, ValueError):
-        parameters = ()
-    if parameters != expected:
+        params = ()
+    # Only these two arguments are interpreted here. Forward all other arguments unchanged.
+    positional = (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+    if (tuple(p.name for p in params[:2]) != ("memory_required", "device")
+            or any(p.kind not in positional or p.default is not Parameter.empty for p in params[:2])):
+        _memory_hook_active = False
         logger.info("[Mie-Tela] Unrecognized ComfyUI memory manager; using one-shot workers.")
         return
 
@@ -304,8 +307,11 @@ def register_lifecycle(server):
     async def free_tela(request, handler):
         response = await handler(request)
         if request.method == "POST" and request.path in ("/free", "/api/free") and response.status == 200:
-            payload = await request.json()
-            if payload.get("unload_models") or payload.get("free_memory"):
+            try:
+                payload = await request.json()
+            except (ValueError, TypeError, OSError):
+                return response
+            if isinstance(payload, dict) and (payload.get("unload_models") or payload.get("free_memory")):
                 await asyncio.to_thread(release_all_workers)
         return response
 
@@ -316,6 +322,21 @@ def register_lifecycle(server):
     app.on_shutdown.append(stop)
     server._mie_tela_lifecycle = True
     install_memory_hook(model_management)
+
+
+def residency_fallback_reason(version, abi, device):
+    """An empty reason means Automatic can try to reuse a worker, not that weights are loaded."""
+    if sys.platform not in ("win32", "linux"):
+        return "unsupported platform"
+    if "resident" not in runtime_features(version, abi):
+        return "unsupported Tela version or ABI"
+    if not _memory_hook_active:
+        return "ComfyUI memory hook unavailable"
+    if device is None:
+        return "ComfyUI device unavailable"
+    if getattr(device, "type", None) != "cuda":
+        return "ComfyUI is not using CUDA"
+    return ""
 
 
 def try_resident_task(executable, library, config, output, model_management, description, *,
@@ -334,7 +355,7 @@ def try_resident_task(executable, library, config, output, model_management, des
         device = model_management.get_torch_device()
         stat = executable.stat()
         identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-        if getattr(device, "type", None) == "cuda" and "resident" in runtime_features(*identity):
+        if not residency_fallback_reason(*identity, device):
             with _workers_lock:
                 resident = _workers.get(device)
                 if resident is None and residency_policy == AUTOMATIC:

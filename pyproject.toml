@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-mie-tela"
-version = "0.19.0"
+version = "0.19.3"
 description = "Generate MiniMax H3 images and videos with audio using Tela. Supports FL2VA, Ref2VA frame pins, automatic LoRA mode selection, host memory controls, audio and video continuation, native upscaling and two-stage refinement."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,6 +13,10 @@ classifiers = [
 
 [project.urls]
 Repository = "https://github.com/MieMieeeee/ComfyUI-Mie-Tela"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--confcutdir=tests"]
 
 [tool.comfy]
 PublisherId = "mie"

@@ -24,7 +24,8 @@ SUPPORTED_H3_ABIS = (2, 4, 5)
 SUPPORTED_ABI_TEXT = ", ".join(map(str, SUPPORTED_H3_ABIS))
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
-UPGRADE_TELA_HINT = "Open Tela Check Runtime and click Update Tela to install an approved runtime."
+UPGRADE_TELA_HINT = ("Open Tela Check Runtime for setup details. Update Tela with scripts/build_dgx_spark.py "
+                     "on DGX Spark or the Update Tela button on x86_64.")
 
 
 class Picture(c.Structure):
@@ -144,6 +145,8 @@ def copy_preview_latent(event, cuda=None, indices=None):
         raise ValueError("Tela returned an invalid H3 preview latent.")
     single = indices is None
     indices = [t // 2] if single else indices
+    if len(indices) == 0:
+        raise ValueError("At least one preview frame is required.")
     if not event.is_device:
         source = np.ctypeslib.as_array(event.denoised, shape=(24 * t * h * w,)).reshape(24, t, h, w)
         planes = np.stack([source[:, index] for index in indices])
@@ -348,9 +351,8 @@ def generation_options(job, abi=2):
         if job.get("live_preview") and abi < 4:
             raise ValueError(f"Live Preview requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
         if job.get("vae_tileshare") and abi != 2:
-            raise ValueError("INT8 TileShare requires Tela v0.4.8 (H3 ABI 2). Turn off INT8 TileShare, "
-                             "or use Restore Previous Version in Tela Check Runtime if v0.4.8 is installed "
-                             "as the previous runtime.")
+            raise ValueError("INT8 TileShare requires Tela v0.4.8 (H3 ABI 2). Turn off INT8 TileShare. "
+                             "See Tela Check Runtime for the active version.")
     knots = job["knots"]
     options = [
         f"checkpoint={job['checkpoint']}", f"text-encoder={job['text_encoder']}",
@@ -423,13 +425,18 @@ def encode_native_option(option: str) -> bytes:
 
 def native_error(message: bytes) -> str:
     try:
-        return message.decode("utf-8")
+        detail = message.decode("utf-8")
     except UnicodeDecodeError:
-        return message.decode("mbcs" if os.name == "nt" else "utf-8", errors="replace")
+        detail = message.decode("mbcs" if os.name == "nt" else "utf-8", errors="replace")
+    # Let Tela plan the windows. A requested window may cover the entire clip.
+    if "latent-upscaler: split mode" in detail and "context windowing" in detail:
+        return ("M+N requires a single pass. Select denoise or upscale_only in Tela Native Upscale Settings "
+                "to keep windowing, or set Window Frames to 0 and reduce the clip size to fit in memory.\n" + detail)
+    return detail
 
 
 class _TelaSymbols:
-    """Map the plugin's legacy names to the unified v0.5.20 C API."""
+    """Map the plugin's legacy names to the unified Tela C API introduced in v0.5.20."""
     def __init__(self, library):
         self.library = library
 
@@ -638,12 +645,36 @@ def replay(job, output, session=None):
         render_replay(library, engine, abi, replay_inputs(input_type, job["request"]), job, output)
 
 
-def load_pcm(job, key):
-    if job.get(key):
-        import numpy as np
+def mapped_input(path, resources):
+    """Keep borrowed media buffers mapped through h3_render, including its callbacks."""
+    import numpy as np
 
-        return np.load(job[key], mmap_mode="r", allow_pickle=False), job[f"{key}_rate"]
+    array = np.load(path, mmap_mode="r", allow_pickle=False)
+    mapping = getattr(array, "_mmap", None)
+    if mapping is not None:
+        resources.callback(mapping.close)
+    return array
+
+
+def load_pcm(job, key, resources):
+    if job.get(key):
+        return mapped_input(job[key], resources), job[f"{key}_rate"]
     return None, 0
+
+
+def write_progress(path, pair):
+    pending = path.with_suffix(".tmp")
+    try:
+        pending.write_text(json.dumps({"value": pair[0], "max": pair[1]}), encoding="utf-8")
+        pending.replace(path)
+        return True
+    except OSError:
+        # Windows can deny replacement while the parent reads the previous progress report.
+        try:
+            pending.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
 
 
 def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=()):
@@ -691,7 +722,7 @@ def render(job, output, session=None):
     print(f"render_settings sampling={sampling} frames={job['frames']} "
           f"size={job['width']}x{job['height']} budget={job['vram_budget']}", file=sys.stderr, flush=True)
     path = Path(job["library"]).resolve()
-    with (nullcontext(session) if session is not None else EngineSession()) as active:
+    with ExitStack() as resources, (nullcontext(session) if session is not None else EngineSession()) as active:
         library, abi, input_type = active.load(path)
         print(f"render_settings H3 ABI {abi} library={path}", file=sys.stderr, flush=True)
         options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
@@ -709,10 +740,10 @@ def render(job, output, session=None):
             frames=job["frames"], seed=job["seed"], sheets=pictures, sheet_count=len(pictures),
             cfg_scale=1.0,
         )
-        guide = np.load(job["guide"], mmap_mode="r", allow_pickle=False) if job.get("guide") else None
-        guide_sound, guide_rate = load_pcm(job, "guide_sound")
-        sound, sound_rate = load_pcm(job, "sound")
-        audio_refs = [(np.load(item["path"], mmap_mode="r", allow_pickle=False), item["rate"])
+        guide = mapped_input(job["guide"], resources) if job.get("guide") else None
+        guide_sound, guide_rate = load_pcm(job, "guide_sound", resources)
+        sound, sound_rate = load_pcm(job, "sound", resources)
+        audio_refs = [(mapped_input(item["path"], resources), item["rate"])
                       for item in job.get("audio_refs", ())]
         populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate, audio_refs)
         engine = active.configure(device_options(job, options))
@@ -742,12 +773,8 @@ def render(job, output, session=None):
                     live_preview.submit(c.cast(event_ptr, c.POINTER(ProgressEvent)).contents, pair)
                 if pair is None or pair == last_pair:
                     return
-                last_pair = pair
-                value, total = pair
-                try:
-                    progress_path.write_text(json.dumps({"value": value, "max": total}), encoding="utf-8")
-                except OSError:
-                    pass
+                if write_progress(progress_path, pair):
+                    last_pair = pair
 
             callback_ref = PROGRESS_FN(_on_progress)
             library.h3_set_progress(engine, c.cast(callback_ref, c.c_void_p), None)
@@ -847,6 +874,10 @@ if __name__ == "__main__":
         path = Path(sys.argv[2]).resolve()
         with dll_search_path(path):
             library = load_engine_library(path)
+            if sys.argv[1] == "--verify-abi" and len(sys.argv) > 3:
+                api = "tela" if isinstance(library, _TelaSymbols) else "h3"
+                if api != sys.argv[3]:
+                    raise RuntimeError(f"Expected {sys.argv[3]} API but found {api} API in {path}.")
             if sys.argv[1] == "--audio-replay":
                 print(int(bind(library)[0] == 5 and audio_reader(library) is not None))
             else:

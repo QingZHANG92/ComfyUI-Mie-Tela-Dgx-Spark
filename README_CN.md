@@ -1,16 +1,57 @@
-# ComfyUI-Mie-Tela
+# ComfyUI-Mie-Tela · DGX Spark
 
 <img align="right" src="assets/icon.png" alt="ComfyUI-Mie-Tela 图标" width="96">
 
-[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
+[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.21 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.21)
 
-**功能快照** · 2026-12-14
+**功能快照** · 2026-12-15
 
 [English](README.md) | [简体中文](README_CN.md)
 
+## DGX Spark · Linux ARM64
+
+本 fork 使用本地编译的 [Tela v0.5.21](https://github.com/sfumato-ai/tela/releases/tag/v0.5.21)。ARM64 启动时不会下载 x86 安装包或自动编译。保留原节点 ID 和接线方式，可与上游的 HTTP 节点 `tela-comfyui` 并存。
+
+将本 fork 克隆到 ComfyUI 的 `custom_nodes`，或在该目录创建指向现有仓库的符号链接。下文命令均在插件根目录执行，使用 ComfyUI 的 Python 环境。
+
+### 使用已经编译的 Tela
+
+插件依次检查 `TELA_EXECUTABLE`、**Update Tela → Choose tela** 保存的本机程序、通过 `active.json` 选择的共享运行时（含 `TELA_HOME`）、`~/.local/bin/tela`、`.runtime/tela/bin/tela` 和系统 `PATH`。程序路径会跟随符号链接解析，库和资源从实际安装目录读取。无桌面环境时，启动 ComfyUI 前将 `TELA_EXECUTABLE` 设为可执行文件的完整路径。
+
+运行 **Tela Check Runtime**，查看 Linux aarch64、GB10、SM 12.1、统一内存、CUDA Toolkit、常驻能力及程序和库路径。插件校验版本与 ABI 组合、C 接口和结构体大小。0.5.21 还会检测 GPU 能否执行该构建的 CUDA 内核。已验证 0.5.18（`libh3.so`）和 0.5.20、0.5.21（`libtela.so`），均为 ABI 5。
+
+### 编译与切换版本
+
+[构建脚本](scripts/build_dgx_spark.py) 针对 SM 12.1 编译。本机工具链为 Git、CUDA Toolkit 13.0、CMake 3.28、Ninja 和 G++ 13。确保可以在命令行运行 FFmpeg 和 ffprobe。
+
+```bash
+conda activate comfyui
+python scripts/build_dgx_spark.py
+TELA_EXECUTABLE="$HOME/.local/opt/tela/v0.5.21/bin/tela" python /path/to/ComfyUI/main.py
+```
+
+将 `/path/to/ComfyUI` 换为实际目录。首次构建会拉取固定标签、核对提交，在 `~/.cache/mie-tela/v0.5.21` 下编译。可加 `--jobs 8` 降低并行度。重复运行会校验已安装的版本。测试通过后，关闭测试实例，执行以下命令让本机命令行和插件默认使用新版。
+
+```bash
+python scripts/build_dgx_spark.py --activate
+tela --version
+```
+
+脚本把切换前的入口保存在 `~/.local/bin/tela.before-v0.5.21`，再原子切换 `~/.local/bin/tela`。旧的 `tela.previous` 和各版本目录保持不变。若升级前已有可用入口，可运行 `python scripts/build_dgx_spark.py --rollback` 回到上一版。清除测试用的 `TELA_EXECUTABLE`，如有手动选择，点 **Disconnect**，再重启 ComfyUI。共享运行时也优先于用户入口。
+
+ARM64 的 **Update Tela** 保留本机程序选择功能。请在服务器桌面通过 localhost 打开 ComfyUI。安装、导入和回滚 x86_64 预编译包的功能在 ARM64 上不可用。
+
+### 实测工作流与排查
+
+- [H3 图像](example_workflows/DGX%20Spark%20H3%20Image.json) 使用 H3 Image Pruned BF16、Qwen3-VL INT8 和 FP16 Image VAE，输出 512 × 512 PNG。
+- [FL2VA 有声视频](example_workflows/DGX%20Spark%20H3%20FL2VA.json) 使用 FL2VA Pruned INT8、Pika FL2VA LoRA、INT8 视频 VAE、FP32 音频 VAE 和 BF16 H3 3D-Conv 放大模型。**M+N** 用 4+2 步输出 640 × 384，切到 **off** 保持 320 × 192。两种模式均为 22 帧、24 fps，带 AAC 音轨。模型文件名不同时，请在节点中重新选择。
+- 0.5.21 实测还覆盖 Ref2VA 参考图、常驻进程复用和释放，以及 5 帧历史的 FL2VA 音画续接。续接段通过一次原生回放生成 22 帧。
+- GB10 的 CPU 与 GPU 共享物理内存，建议从自动预算和默认注意力开始。内存不足时可选 **Release After Run** 或减少帧数。`spark` 选项仅控制 Spark-H3 注意力算法，硬件识别无需开启它。
+- 检查失败时执行 `tela doctor --json`，对照 **Tela Check Runtime** 中的实际路径。每个版本保留各自的 `bin/`、`lib/`、`assets/` 和 `presets/`，检查 `assets/qwen2-tokenizer/` 和激活缩放文件。无需全局改动 `LD_LIBRARY_PATH`。
+
 ## 插件实现了什么
 
-把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 新安装默认使用 Tela v0.5.20（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
+把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows x64 和 Linux x86_64 新安装默认使用 Tela v0.5.21（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
 
 ### 核心功能
 
@@ -26,6 +67,23 @@
 - **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
 
 [查看完整功能与运行时版本要求](#功能与版本支持)
+
+### 0.19.3 更新
+
+- **DGX Spark** 对齐[上游 0.19.3](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/commit/e3051617c2e2471ed42f04bfb26b91c91b4fe6cc)，构建脚本锁定 [Tela v0.5.21 源码](https://github.com/sfumato-ai/tela/commit/3509c75c85403cfd758709593e10f4d8c93d9992)。Windows x64 和 Linux x86_64 清单新增 0.5.21 的 cu128 和 cu134 包。升级插件时保留已安装的运行时。
+- Tela 报告峰值显存时，插件会在内存摘要中显示该值。
+- **Check Runtime** 只显示检测结果。**Update Tela** 集中提供普通升级、导入官方压缩包和选择本机程序三种方式，面板统一使用英文并说明各自的适用场景。
+- 安装、导入、启用本机程序或回滚前，先核对当前版本和目标版本。点击 **Cancel** 或 3 分钟内未确认，原运行时保持不变。升级插件后请重启 ComfyUI 并刷新浏览器，加载新版确认面板。
+
+### 0.19.2 更新
+
+- **Tela Check Runtime 🐑** 支持[导入官方压缩包或选择本机程序](#使用本地运行时)。选择保存在服务器上，重启后仍然生效。
+- Windows 和 Linux ARM64 支持手动选择已认可版本和 ABI 的自编译程序。自动安装仅限 x86_64。
+
+### 0.19.1 更新
+
+- **Tela Check Runtime 🐑** 会显示当前环境是否支持模型常驻，退回单次进程时也会说明原因。ComfyUI 显存管理接口新增可选参数时仍可使用常驻。
+- 改进 Windows 临时文件释放和采样进度更新。独立二采的命令行和原生接口共用同一套参数，保留 LoRA 顺序。
 
 ### 0.19.0 更新
 
@@ -65,7 +123,9 @@
 
 **单段视频放大**
 
-打开 [Tela Pika Native Upscale V2（推荐 4+2）](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，在 **Tela Native Upscale Settings** 切换下表前三种模式即可。主采样器保持 `empty latent` 和 `denoise = 1`。原生放大需要 Tela v0.5.20，两个阶段共用主模型和 LoRA。
+打开 [Tela Pika Native Upscale V2（推荐 4+2）](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，在 **Tela Native Upscale Settings** 切换下表前三种模式即可。主采样器保持 `empty latent` 和 `denoise = 1`。原生放大需要 Tela v0.5.20 或 v0.5.21，两个阶段共用主模型和 LoRA。
+
+**M+N 需要单窗采样。** 实际需要多个窗口时，可选 `denoise` 或 `upscale_only`。若要保留 M+N，将 **Window Frames** 设为 0，并适当减少帧数或降低分辨率，确保单窗能放进可用内存。
 
 | 目标 | 模式或工作流 | 关键设置 |
 | --- | --- | --- |
@@ -106,18 +166,18 @@
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
 | **[主机内存与性能提示](#主机内存与性能提示)** | V2 可预加载文本编码器和 VAE、设置系统内存预算。采样日志提示权重映射、文本编码器换出和 LoRA 性能。 | 预加载支持所有已验收版本。自定义 RAM 预算需要 v0.5.16 或更新的已适配版本。 |
-| **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20 |
-| **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20 单次渲染，v0.5.19 分两次渲染 |
-| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19 和 v0.5.20（ABI 5）及兼容的 ComfyUI 显存管理 |
+| **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20 或 v0.5.21 |
+| **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20 或 v0.5.21 单次渲染，v0.5.19 分两次渲染 |
+| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19 至 v0.5.21（ABI 5）及兼容的 ComfyUI 显存管理 |
 | **采样器、调度器与自定义 `SIGMAS`** | V2 可直接选 `euler`、`lcm`、`piflow` 或 `pika_6` 预设。`res_multistep` 通过 `KSamplerSelect` 接入，多窗运行时选 `pin`。 | `res_multistep` 需要 v0.5.8 或更新的已验收版本（ABI 5） |
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可输入 `7230mb` 等自定义值。 | 所有已验收版本 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up 和 Carry。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **实时预览** | 用于一采。V2 可设刷新间隔、长边、帧数、播放帧率和预览解码器。 | v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **INT8 TileShare** | 用于一采的 Tela 原生视频解码。 | 仅 v0.4.8（ABI 2） |
 
-V2 的选项始终可见。所选功能需要更新的运行时，执行采样时会提示所需版本。打开 **Tela Check Runtime 🐑**，点击 **Update Tela** 即可安装已验收的升级版本。当前运行时不支持 TileShare 时，可以关闭它。如果上一版是已安装的 v0.4.8，也可以通过运行时检查节点回退。
+V2 的选项始终可见。所选功能需要更新的运行时，执行采样时会提示所需版本。在 x86_64 上打开 **Tela Check Runtime 🐑**，点击 **Update Tela** 即可升级。DGX Spark 请使用上方的构建脚本。当前运行时不支持 TileShare 时，可以关闭它。如果上一版是已安装的 v0.4.8，也可以通过运行时检查节点回退。
 
-[Windows 安装](#windows-安装) · [Linux 安装](#linux-安装) · [示例工作流](#示例工作流)
+[Windows 安装](#windows-安装) · [Linux x86_64 安装](#linux-x86_64-安装) · [DGX Spark](#dgx-spark--linux-arm64) · [示例工作流](#示例工作流)
 
 ## V2 采样节点和设置
 
@@ -127,7 +187,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 图中先用 **Pika Ref2VA** 一采，再放大 **AV Latent**，最后用 **TaoMate FL2VA** 从 `input latent` 开始二采。**Create Video** 将二采画面和一采音轨合成视频。导入后可替换成自己的参考图。 [打开 V2 两阶段示例](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)
 
-**AV Latent 音轨**　使用 Tela v0.5.20 自动生成音轨时，一采和原生放大会优先复用 Tela 返回的音频 latent，省去 ComfyUI 再加载 Audio VAE 编码音轨的步骤。即使稍后补接 AV Latent，也可以复用已缓存的采样结果。Keep Audio、局部音轨锁定或运行时未返回有效音频 latent 时，插件仍会编码最终音轨。请照常选择 Audio VAE。
+**AV Latent 音轨**　使用 Tela v0.5.20 或 v0.5.21 自动生成音轨时，一采和原生放大会优先复用 Tela 返回的音频 latent，省去 ComfyUI 再加载 Audio VAE 编码音轨的步骤。即使稍后补接 AV Latent，也可以复用已缓存的采样结果。Keep Audio、局部音轨锁定或运行时未返回有效音频 latent 时，插件仍会编码最终音轨。请照常选择 Audio VAE。
 
 ### V1 与 V2 的区别
 
@@ -183,11 +243,11 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 [打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
 
-**只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
+**只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20 或 v0.5.21、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
 
 旧工作流无需改线。旧运行时、不同的续接模型或 Keep Audio 仍会先准备固定音轨再续画面，动态遮罩仍逐步回放。普通续接的生成方式已改变，即使种子相同，重新生成的音画也可能与旧版不同。
 
-**音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
+**音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20 或 v0.5.21 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
 
 **Ref2VA 角色音色。** 有参考图片或视频时，单次续接最多可接 3 段声样，`audio_only` 也支持。音画续接建议共用一套模型配置。即使 `continuation_model` 只更换视频 VAE，也会触发分开采样。成片解码仍可单独选 VAE。v0.5.19、独立续接模型或动态遮罩使用固定音轨继承声音，这时不能再接独立声样。
 
@@ -237,13 +297,15 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 - **Latent2RGB** 是默认预览解码器。把 `taeh3.safetensors` 放进 `models/vae_approx`，再从 **Preview Decoder** 选择它，即可在 CPU 上用 Tiny VAE 解码一小段预览。Tiny VAE 不可用时回退到 Latent2RGB。
 - **VRAM Budget** 默认是 `auto`，也可选 `24gb` 和 `32gb`。**Custom VRAM Budget** 可填写 `7230mb` 等数值，填写后覆盖下拉值。Windows 上有工作流通过了 `3gb` 和 `4gb` 实测。低显存预算可能增加主机内存用量，本次 Linux RTX 3060 实例有 24 GiB 主机内存，`3gb` 测试时因主机内存不足中止。ComfyUI 的条件编码和 VAE 解码另有显存开销。
 
-**安装要求**。Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
+**安装要求**。DGX Spark（Linux ARM64）、Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
 
 ### 模型驻留
 
+点击 **Check Runtime** 查看 `Model residency`。`Available in Automatic mode` 表示允许跨任务复用模型，当前是否已有模型加载取决于任务和显存情况。`One-shot` 表示每次任务单独启动进程，括号内会说明原因。
+
 每次渲染前，插件会检查 ComfyUI 已加载的模型，仅在常驻进程所在的 GPU 上腾出显存。采样器在同一段内复用 VAE，结束后释放本段持有的引用。插件不额外全局缓存文本编码器。
 
-使用 Tela v0.5.19 或 v0.5.20，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
+使用 Tela v0.5.19 至 v0.5.21，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
 
 ComfyUI 加载文本编码器、放大模型或 VAE 时可能需要回收显存。如果 Tela 在 15 秒内没有确认释放，插件会记录 `Could not park Tela; closing worker` 并关闭该进程。下次采样会重新加载模型。看到这条警告时，先看任务最终是否成功。若每段都在等回收，可试用 **Release After Run**。
 
@@ -290,9 +352,9 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ## Windows 安装
 
-1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
-2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.20（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
-3. 启动 ComfyUI，添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。节点在当前 ComfyUI 服务器上检查运行时文件，并试启动 Tela 验证 CUDA。缺少运行时时，节点会提供官方下载和安装指引。显示 **Runtime ready** 后，导入示例工作流并选择模型和参考素材。
+1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [QingZHANG92/ComfyUI-Mie-Tela-Dgx-Spark](https://github.com/QingZHANG92/ComfyUI-Mie-Tela-Dgx-Spark.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
+2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.21（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
+3. 启动 ComfyUI，添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。节点在当前 ComfyUI 服务器上检查运行时文件，并试启动 Tela 验证 CUDA。缺少运行时时，打开 **Update Tela** 查看下载链接和安装指引。显示 **Runtime ready** 后，导入示例工作流并选择模型和参考素材。
 
 手工安装时，把仓库克隆到 `ComfyUI/custom_nodes`，再用 ComfyUI 自带的 Python 在插件目录执行 `python install.py`。以下命令适用于标准 Windows 便携版，请在插件目录执行。
 
@@ -302,23 +364,34 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 自动下载太慢或失败
 
-1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.21 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.21) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
-3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.20 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
+3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.21 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
 
-## Linux 安装
+## Linux x86_64 安装
 
 1. 通过 **ComfyUI Manager** 安装插件，或将仓库克隆到 `ComfyUI/custom_nodes`。手动安装时，激活 ComfyUI 使用的 Python 环境，再在插件目录执行 `python install.py`。
-2. 首次安装会下载并校验 **Tela v0.5.20（cu128）**。离线安装时，将 v0.5.20 的 `tela-linux-x86_64.tar.gz` 完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+2. 首次安装会下载并校验 **Tela v0.5.21（cu128）**。离线安装时，将 v0.5.21 的 `tela-linux-x86_64.tar.gz` 完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.21 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.21) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 3. 添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。确认 CUDA 初始化成功后，再运行工作流。
 
-校验和解压成功后，安装器会删除本次使用的归档。清理失败时会在日志中提示归档路径，已安装的运行时仍可使用。
+### 使用本地运行时
 
-## 更新 Tela
+**Check Runtime** 只检查当前环境。点击 **Update Tela**，按下面的说明选择安装方式。节点会显示当前版本和目标版本，确认后才会安装或切换。点击 **Cancel** 或 3 分钟内未确认，当前版本保持不变。选择保存在服务器上，不随工作流分享。
+
+- **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内最新的兼容版本。
+
+- **Import archive（导入压缩包）** 适用于 Windows x64 的 ZIP 和 Linux x86_64 的 TAR.GZ。可从局域网浏览器上传，选择与服务器系统匹配的[清单内官方包](runtime_release.json)。插件根据 SHA-256 识别版本和 CUDA 构建，验证通过后启用。浏览器选择的原文件保留。放在插件根目录供启动脚本使用的归档仍会在成功安装后清理。
+- **Choose tela.exe / Choose tela（选择本机程序）** 适用于已经解压或自行编译的运行时。在服务器桌面通过 localhost 打开 ComfyUI，选取可信目录中的 `bin/tela.exe` 或 `bin/tela` 并确认。请保留原目录、动态库和 assets。插件会检查版本、ABI、资源和 CUDA。在 **Update Tela** 中点 **Disconnect（取消指定）** 可恢复自动选择，不删除本地文件。
+
+无桌面环境或 Linux 缺少 Tk 时，在启动 ComfyUI 前设置 `TELA_EXECUTABLE` 指向可执行文件。这个环境变量优先于按钮选择。手动指定期间请自行更新运行时。
+
+**DGX Spark（Linux ARM64）** 已通过本机构建和推理测试，详见[构建与切换说明](#编译与切换版本)。其他 ARM64 设备未经实机验证。自编译程序及其动态库必须与服务器的系统、架构和 ABI 匹配。Windows 版 0.5.20 和 0.5.21 使用 `tela.dll` 作为 H3 引擎库。
+
+## x86_64 更新 Tela
 
 Tela 从 v0.5.2 起更换了上游运行时许可，使用时请查看对应版本的条款。[Tela v0.5.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
 
-Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install selected build**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
+Windows x64 和 Linux x86_64 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install / update**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.21)
 
 在 **Tela Check Runtime 🐑** 节点点 **Update Tela**，或在插件目录运行 `python install.py --update`，即可安装当前插件清单里对应平台和 CUDA 构建的最新版本。ComfyUI Manager 日常更新插件时沿用当前仍在清单里的 Tela。切换运行时后，同一工作流会重新采样，固定种子的生成结果也可能变化。
 
@@ -328,9 +401,9 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 
 ### 确认采样实际使用的运行时
 
-**Check Runtime** 显示采样使用的可执行文件路径。显式指定的 `TELA_EXECUTABLE` 优先，其次是共享运行时、插件托管的 `.runtime/`、旧版本地目录和系统 `PATH`。共享目录可通过 `TELA_HOME` 指定，也可放在模型库旁的 `tela-runtime/`。例如，根目录的 `active.json` 写入 `{"active":"v0.5.20"}` 时，对应子目录为 `tela-v0.5.20/bin/`。
+**Check Runtime** 显示采样使用的可执行文件路径。优先使用 `TELA_EXECUTABLE`，其次是按钮指定的本机程序。x86_64 上还会依次查找共享运行时、插件托管的 `.runtime/`、旧版本地目录和系统 `PATH`。共享目录可通过 `TELA_HOME` 指定，也可放在模型库旁的 `tela-runtime/`。例如，根目录的 `active.json` 写入 `{"active":"v0.5.21"}` 时，对应子目录为 `tela-v0.5.21/bin/`。
 
-使用外部指定或共享运行时时，节点会禁用更新和回滚。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
+使用外部指定或共享运行时时，普通升级和回滚不可用。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
 
 需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本、回滚版本和每种 CUDA 构建已安装的最新版。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
 

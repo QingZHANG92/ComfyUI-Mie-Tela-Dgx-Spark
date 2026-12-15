@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import importlib.util
 from pathlib import Path
 import sys
+import tempfile
 import types
 
 import torch
@@ -36,8 +37,9 @@ def install_comfy_stubs():
     folder_paths = types.ModuleType("folder_paths")
     folder_paths.get_filename_list = lambda category: []
     folder_paths.get_full_path_or_raise = lambda category, name: name
-    folder_paths.get_temp_directory = lambda: ""
-    folder_paths.get_output_directory = lambda: ""
+    sandbox = tempfile.TemporaryDirectory(prefix="mie-tela-tests-")
+    folder_paths.get_temp_directory = lambda: sandbox.name
+    folder_paths.get_output_directory = lambda: sandbox.name
     folder_paths.get_folder_paths = lambda category: []
     sys.modules.setdefault("folder_paths", folder_paths)
 

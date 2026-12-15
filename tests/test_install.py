@@ -17,6 +17,13 @@ import install
 
 
 class RuntimeInstallTest(unittest.TestCase):
+    def test_download_rejects_insecure_or_local_urls_before_opening(self):
+        with patch.object(install, "urlopen") as fetch:
+            for url in ("http://example.org/archive", "file:///archive", "https:///archive"):
+                with self.subTest(url=url), self.assertRaisesRegex(ValueError, "HTTPS"):
+                    install.download_archive(url, pathlib.Path("unused"))
+            fetch.assert_not_called()
+
     def test_cleanup_requires_explicit_apply_and_ownership(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(install.os.environ, {}, clear=False):
             root = pathlib.Path(tmp).resolve()
@@ -70,7 +77,10 @@ class RuntimeInstallTest(unittest.TestCase):
                 features = install.runtime_features(*key)
                 if "replay_audio" in features or "resident" in features:
                     self.assertIn("native_replay", features)
-        self.assertFalse(install.runtime_features("0.5.21", 5))
+        self.assertFalse(install.runtime_features("0.5.99", 5))
+        self.assertFalse(install.runtime_features("0.5.21", 4))
+        self.assertEqual(install.runtime_features("v0.5.21", 5),
+                         {"unified_library", "resident", "native_replay", "replay_audio", "native_upscale", "ram_budget"})
         self.assertFalse(install.runtime_features("0.5.20", 4))
         self.assertIn("window_audio", install.runtime_features("0.5.19", 5))
         self.assertIn("native_upscale", install.runtime_features("0.5.20", 5))
@@ -146,12 +156,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "win32"), patch("platform.machine", return_value="AMD64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.20", 5, "tela-windows-x86_64.zip"))
+                         ("v0.5.21", 5, "tela-windows-x86_64.zip"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.20", 5, "tela-windows-x86_64-cu134.zip"))
+                         ("v0.5.21", 5, "tela-windows-x86_64-cu134.zip"))
 
     def test_unified_library_layout_does_not_weaken_legacy_checks(self):
         for platform, old, new in (("linux", "lib/libh3.so", "lib/libtela.so"),
@@ -159,10 +169,10 @@ class RuntimeInstallTest(unittest.TestCase):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform), patch("platform.machine", return_value="AMD64"):
                 bundled = install.load_runtime_release(pathlib.Path(install.__file__).parent)
                 for release in install.approved_runtime_releases(bundled):
-                    if release["version"] not in ("v0.5.19", "v0.5.20"):
+                    if release["version"] not in ("v0.5.19", "v0.5.20", "v0.5.21"):
                         continue
                     files = install.required_runtime_files(release)
-                    if release["version"] == "v0.5.20":
+                    if release["version"] in ("v0.5.20", "v0.5.21"):
                         self.assertIn(new, files)
                         self.assertNotIn(old, files)
                         self.assertEqual(install.runtime_library_path(release), new)
@@ -211,12 +221,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.20", 5, "tela-linux-x86_64.tar.gz"))
+                         ("v0.5.21", 5, "tela-linux-x86_64.tar.gz"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.20", 5, "tela-linux-x86_64-cu134.tar.gz"))
+                         ("v0.5.21", 5, "tela-linux-x86_64-cu134.tar.gz"))
         self.assertNotEqual(release["directory"], alternative["directory"])
 
     def test_update_fetches_only_the_approved_archive_url(self):
@@ -355,7 +365,7 @@ class RuntimeInstallTest(unittest.TestCase):
     def bundle(self, *extras):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:
-            for file in install.REQUIRED_WINDOWS_FILES:
+            for file in (*install.REQUIRED_WINDOWS_FILES, "bin/h3.dll"):
                 archive.writestr(file, "fixture")
             for extra in extras:
                 archive.writestr(extra, "outside")

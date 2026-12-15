@@ -532,7 +532,11 @@ class SegmentTest(unittest.TestCase):
 
     def test_audio_encode_failure_cannot_create_partial_checkpoint(self):
         failed = segment.io.NodeOutput({}, self.track, None, segment.ExecutionBlocker("bad Audio VAE"))
-        with patch.object(segment, "sample_h3", return_value=failed) as sample:
-            with self.assertRaisesRegex(RuntimeError, "bad Audio VAE"):
-                self.run_node(previous=latent(1), history_frames=22)
-            sample.assert_called_once()
+        for path in ("window", "replay"):
+            with (self.subTest(path=path),
+                  patch.object(segment, "audio_continuation_path", return_value=path),
+                  patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
+                  patch.object(segment, "sample_h3", return_value=failed) as sample):
+                with self.assertRaisesRegex(RuntimeError, "bad Audio VAE"):
+                    self.run_node(previous=latent(1), history_frames=22)
+                sample.assert_called_once()

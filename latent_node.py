@@ -17,7 +17,7 @@ from .backend import (
     temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_worker import PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME
+from .latent_worker import PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .lora_modes import lora_arguments
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -99,7 +99,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         stat = executable.stat()
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if "native_upscale" not in runtime_features(version, abi):
-            raise ValueError("Native upscale requires Tela v0.5.20. Use Update Tela in Tela Check Runtime.")
+            raise ValueError(f"Native upscale requires Tela v0.5.20 or v0.5.21. {UPGRADE_TELA_HINT}")
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():

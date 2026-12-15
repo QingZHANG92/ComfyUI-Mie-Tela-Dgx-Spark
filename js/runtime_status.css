@@ -32,12 +32,14 @@
     font: inherit;
 }
 .tela-runtime-build-controls button { cursor: pointer; }
-.tela-runtime-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.tela-runtime-links a {
-    padding: 4px 9px;
-    color: inherit;
-    border: 1px solid var(--border-color, #666);
-    border-radius: 5px;
-    text-decoration: none;
-}
-.tela-runtime-links a:hover, .tela-runtime-links a:focus-visible { text-decoration: underline; }
+.tela-update-options > div { padding-top: 10px; }
+.tela-update-options > div + div { border-top: 1px solid var(--border-color, #45484e); }
+.tela-update-options .tela-runtime-build-controls { align-items: center; }
+.tela-update-options button:hover:not(:disabled) { border-color: var(--fg-color, #eee); }
+.tela-runtime-card button:disabled { opacity: .55; cursor: not-allowed; }
+.tela-change-preview b, .tela-change-preview span { display: block; }
+.tela-change-preview b { opacity: .8; font-size: 12px; }
+.tela-change-preview [data-role="target"] { color: #83d7ae; }
+.tela-change-preview .tela-runtime-build-controls { justify-content: end; }
+.tela-update-options a { color: inherit; text-underline-offset: 3px; }
+.tela-update-options [data-role="driver"] { font-size: 12px; opacity: .8; }

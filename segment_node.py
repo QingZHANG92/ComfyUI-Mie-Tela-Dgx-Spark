@@ -241,7 +241,7 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
                 if dynamic:
                     reasons.append("set drift_control to off or anchor")
                 if path == "window":
-                    reasons.append("update to Tela v0.5.20 with replay audio")
+                    reasons.append("update to Tela v0.5.20 or v0.5.21 with replay audio")
                 raise ValueError("Windowed audio history cannot use separate voice clips. To keep both, "
                                  + " and ".join(reasons) + ". Otherwise remove voice references or select video_only.")
             prefix = history_pcm(previous, sound, history_frames, model["audio_vae"])

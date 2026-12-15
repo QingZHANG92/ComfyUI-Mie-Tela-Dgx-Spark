@@ -4,7 +4,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from _comfy_stubs import load_plugin_module
 
@@ -13,6 +14,33 @@ residency = load_plugin_module("residency")
 
 
 class ResidentWorkerTest(unittest.TestCase):
+    def test_hook_forwards_new_optional_and_keyword_arguments_once(self):
+        def free_memory(memory_required, device, keep_loaded=(), *, extra=False):
+            return memory_required, device, keep_loaded, extra
+
+        gpu = Mock(type="cuda", index=1)
+        worker = Mock()
+        manager = SimpleNamespace(free_memory=free_memory)
+        with patch.object(residency, "_memory_hook_active", False), \
+             patch.object(residency, "_workers", {gpu: worker}):
+            residency.install_memory_hook(manager)
+            residency.install_memory_hook(manager)
+            self.assertTrue(residency._memory_hook_active)
+            self.assertEqual(manager.free_memory(42, gpu, ["v"], extra=True), (42, gpu, ["v"], True))
+            worker.release_for_pressure.assert_called_once()
+            self.assertEqual(manager.free_memory(device=gpu, memory_required=1e30), (1e30, gpu, (), False))
+            self.assertTrue(worker.release_for_pressure.call_args.kwargs["close"])
+
+    def test_incompatible_hook_stays_one_shot(self):
+        for method in (lambda device, memory_required: None,
+                       lambda memory_required, *, device: None,
+                       lambda memory_required, device=None: None, None):
+            manager = SimpleNamespace(free_memory=method)
+            with self.subTest(method=method), patch.object(residency, "_memory_hook_active", False):
+                residency.install_memory_hook(manager)
+                self.assertIs(manager.free_memory, method)
+                self.assertFalse(residency._memory_hook_active)
+
     def test_residency_choices_and_saved_api_prompts(self):
         self.assertEqual(residency.POLICIES, ["Automatic", "Release After Run"])
         self.assertEqual(residency.normalize_residency("Follow Server Default"), "Automatic")

@@ -1,3 +1,5 @@
+from contextlib import ExitStack
+import json
 import os
 import pathlib
 import sys
@@ -12,6 +14,42 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_split_window_error_points_to_comfy_controls(self):
+        detail = b"latent-upscaler: split mode (:<S1>+<S2>) cannot run with context windowing"
+        message = latent_worker.native_error(detail)
+        for hint in ("M+N", "Window Frames", "denoise", "upscale_only", detail.decode()):
+            self.assertIn(hint, message)
+        self.assertEqual(latent_worker.native_error(b"other failure"), "other failure")
+
+    def test_progress_keeps_last_good_file_when_windows_denies_replace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "progress.json"
+            self.assertTrue(latent_worker.write_progress(path, (1, 6)))
+            with patch.object(pathlib.Path, "replace", side_effect=PermissionError):
+                self.assertFalse(latent_worker.write_progress(path, (2, 6)))
+            self.assertEqual(json.loads(path.read_text()), {"value": 1, "max": 6})
+            self.assertFalse(path.with_suffix(".tmp").exists())
+            self.assertTrue(latent_worker.write_progress(path, (3, 6)))
+            self.assertEqual(json.loads(path.read_text()), {"value": 3, "max": 6})
+
+    def test_media_unmaps_even_with_live_references_after_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "audio.npy"
+            np.save(path, np.zeros((100, 2), dtype=np.float32))
+            with self.assertRaisesRegex(RuntimeError, "failed"), ExitStack() as resources:
+                audio, rate = latent_worker.load_pcm({"sound": path, "sound_rate": 32000}, "sound", resources)
+                self.assertEqual(rate, 32000)
+                mapping = audio._mmap
+                self.assertFalse(mapping.closed)
+                raise RuntimeError("failed")
+            self.assertTrue(mapping.closed)
+            path.unlink()
+
+    def test_empty_preview_indices_are_rejected_before_copy(self):
+        event = Mock(video_t=1, video_h=1, video_w=1, latent_channels=24, is_device=True)
+        with self.assertRaisesRegex(ValueError, "preview frame"):
+            latent_worker.copy_preview_latent(event, Mock(), [])
+
     def test_unified_engine_symbols_include_probes_session_and_audio(self):
         names = ("abi_version", "open", "set", "render", "get_audio_latent",
                  "set_progress", "get_output_spec", "free_vram", "close")

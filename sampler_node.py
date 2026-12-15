@@ -543,6 +543,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             raise ValueError("This H3 latent contains samples. Set start_from to input latent.")
         explicit_schedule = (split_pika or sigmas is not None or sampler_override is not None
                              or scheduler != "default" or sampler == "piflow")
+        # Default M+N uses Tela's own schedule and split validation, which can differ from local sigmas.
         if split_steps and explicit_schedule and native_upscale.get("split_sigma", 0) >= float(schedule[split_steps[0] - 1]):
             raise ValueError("split_sigma must be below the previous sigma. Use 0 for automatic.")
         precision = ".9g" if explicit_schedule else ".8g"

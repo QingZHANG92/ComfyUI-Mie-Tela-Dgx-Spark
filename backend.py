@@ -20,7 +20,10 @@ from threading import Lock
 from time import sleep
 from uuid import uuid4
 
-from .install import approved_runtime_releases, load_runtime_release, managed_runtime
+from .install import (
+    ARM64_SETUP, RUNTIME_FEATURES, approved_runtime_releases, linux_arm64,
+    load_runtime_release, managed_runtime, manual_executable, runtime_catalog, runtime_features,
+)
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
 
@@ -297,19 +300,27 @@ def _shared_executable(root: Path, name: str, approved) -> Path | None:
         return None
     try:
         return require_approved_executable(executable, approved)
-    except RuntimeError:
+    except (OSError, RuntimeError):
         return None
 
 
-def external_runtime(release):
+def external_runtime(release, root=None):
     """Only these sources take precedence over a plugin-managed installation."""
     approved = approved_runtime_releases(release) if release else ()
-    configured = os.environ.get("TELA_EXECUTABLE")
+    root = root or Path(__file__).resolve().parent
+    configured = os.environ.get("TELA_EXECUTABLE") or manual_executable(root)
     if configured:
+        source = "TELA_EXECUTABLE" if os.environ.get("TELA_EXECUTABLE") else "manual"
         executable = Path(configured).expanduser().resolve()
         if not executable.is_file():
-            raise FileNotFoundError(f"TELA_EXECUTABLE points to a missing file: {executable}")
-        return require_approved_executable(executable, approved), "TELA_EXECUTABLE"
+            raise FileNotFoundError(f"{source} points to a missing Tela executable: {executable}")
+        # Explicit builds on ARM etc. share version/ABI rules, never the x86 package installer.
+        if not approved and not linux_arm64() and (catalog := runtime_catalog(root)):
+            approved = approved_runtime_releases(catalog)
+        return require_approved_executable(executable, approved), source
+
+    if not release and not linux_arm64():
+        return None
 
     name = "tela.exe" if sys.platform == "win32" else "tela"
 
@@ -319,14 +330,21 @@ def external_runtime(release):
         shared_exe = _shared_executable(shared, name, approved)
         if shared_exe is not None:
             return shared_exe, "shared"
+    if not release and linux_arm64():
+        user_bin = Path.home() / ".local" / "bin" / name
+        if user_bin.is_file():
+            return require_approved_executable(user_bin, approved), "user"
     return None
 
 
 def resolve_runtime(root: Path):
     release = load_runtime_release(root)
-    external = external_runtime(release)
+    external = external_runtime(release, root)
     if external:
         return external
+    if not release and not linux_arm64():
+        raise RuntimeError("No managed build for this platform. On Windows or Linux select a trusted local "
+                           "Tela executable or set TELA_EXECUTABLE to a matching build for your CPU and Python.")
     name = "tela.exe" if sys.platform == "win32" else "tela"
     approved = approved_runtime_releases(release) if release else ()
     if release is not None:
@@ -340,7 +358,7 @@ def resolve_runtime(root: Path):
     if local.is_file():
         try:
             return require_approved_executable(local, approved), "local"
-        except RuntimeError as error:
+        except (OSError, RuntimeError) as error:
             rejected = error
 
     on_path = shutil.which(name)
@@ -348,6 +366,8 @@ def resolve_runtime(root: Path):
         return require_approved_executable(Path(on_path).resolve(), approved), "PATH"
     if rejected is not None:
         raise rejected
+    if linux_arm64():
+        raise FileNotFoundError(f"Tela was not found. {ARM64_SETUP}")
     raise FileNotFoundError(
         "Tela was not found. Put the official Tela archive for your platform next to install.py "
         "and restart ComfyUI, or set TELA_EXECUTABLE to an approved runtime."
@@ -359,14 +379,26 @@ def find_executable() -> Path:
 
 
 def require_approved_executable(executable, releases):
-    if not releases:
+    local_arm = linux_arm64()
+    if local_arm:
+        executable = executable.resolve()
+        if not os.access(executable, os.X_OK):
+            raise PermissionError(f"Tela is not executable: {executable}")
+    elif not releases:
         raise RuntimeError("This platform has no approved Tela runtime in the plugin release manifest.")
     stat_result = executable.stat()
     version, abi = manual_runtime_identity(executable, stat_result.st_mtime_ns, stat_result.st_size)
-    approved = {item["version"]: item["abi"] for item in releases}
-    if approved.get(f"v{version}") != abi:
-        versions = ", ".join(approved)
-        raise RuntimeError(f"Tela v{version} (H3 ABI {abi}) is not approved on this platform. Approved versions: {versions}.")
+    if releases:
+        approved = {item["version"]: item["abi"] for item in releases}
+        if approved.get(f"v{version}") != abi:
+            versions = ", ".join(approved)
+            raise RuntimeError(f"Tela v{version} (H3 ABI {abi}) is not approved on this platform. Approved versions: {versions}.")
+    if local_arm:
+        if (version, abi) not in RUNTIME_FEATURES:
+            raise RuntimeError(f"Unsupported ARM64 Tela v{version} (H3 ABI {abi}) is not approved. {ARM64_SETUP}")
+        library = find_h3_library(executable)
+        info = library.stat()
+        verify_arm_library(executable, library, version, abi, info.st_mtime_ns, info.st_size)
     return executable
 
 
@@ -388,13 +420,22 @@ def runtime_root(executable: Path) -> Path:
     return adjacent.parent
 
 
+def linux_libraries(executable, names=("libh3.so", "libtela.so")):
+    return tuple(folder / name for folder in (runtime_root(executable) / "lib", executable.parent)
+                 for name in names)
+
+
 def find_h3_library(executable: Path) -> Path:
     if sys.platform == "win32":
         # Older bundles contain both DLLs. Only h3.dll exports their H3 engine.
         candidates = (executable.with_name("h3.dll"), executable.with_name("tela.dll"))
     else:
-        candidates = tuple(folder / name for folder in (runtime_root(executable) / "lib", executable.parent)
-                           for name in ("libh3.so", "libtela.so"))
+        candidates = linux_libraries(executable)
+        if linux_arm64() and sum(p.is_file() for p in candidates) > 1:
+            info = executable.stat()
+            identity = manual_runtime_identity(executable, info.st_mtime_ns, info.st_size)
+            name = "libtela.so" if "unified_library" in runtime_features(*identity) else "libh3.so"
+            candidates = linux_libraries(executable, (name,))
     for path in candidates:
         if path.is_file():
             return path
@@ -419,14 +460,40 @@ def tela_subprocess_env(executable: Path, *, library: Path | None = None):
     if sys.platform != "linux":
         return None
     if library is None:
-        try:
-            library = find_h3_library(executable)
-        except FileNotFoundError:
+        # The CLI version probe needs the directory before the library name is known.
+        library = next((p for p in linux_libraries(executable) if p.is_file()), None)
+        if library is None:
             return None
     directory = str(library.parent)
     inherited = os.environ.get("LD_LIBRARY_PATH", "")
     paths = [item for item in inherited.split(":") if item and item != directory]
     return {**os.environ, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
+
+
+@lru_cache(maxsize=16)
+def verify_arm_library(executable, library, version, abi, _mtime_ns, _size):
+    api = "tela" if "unified_library" in runtime_features(version, abi) else "h3"
+    probe_native_abi(executable, library, abi, api)
+
+
+def probe_native_abi(executable, library, abi, api=None):
+    args = ["--verify-abi", str(library), api] if api else ["--abi", str(library)]
+    worker = Path(__file__).resolve().with_name("latent_worker.py")
+    try:
+        probe = subprocess.run(
+            [sys.executable, str(worker), *args],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=15,
+            env=tela_subprocess_env(executable, library=library),
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        if probe.returncode:
+            detail = probe.stderr.strip().splitlines()
+            raise RuntimeError(detail[-1] if detail else f"exit code {probe.returncode}")
+        native_abi = int(probe.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError) as error:
+        raise RuntimeError(f"Could not verify the H3 library at {library}: {error}") from error
+    if abi != native_abi:
+        raise RuntimeError(f"Tela CLI reports H3 ABI {abi}, but library {library} reports ABI {native_abi}.")
 
 
 def probe_tela_runtime(executable: Path):
@@ -461,24 +528,16 @@ def probe_tela_runtime(executable: Path):
     gpu = report.get("gpu") or {}
     if not isinstance(gpu, dict) or gpu.get("ok") is not True:
         raise RuntimeError("Tela started, but it could not initialize an NVIDIA CUDA device.")
+    if gpu.get("kernel_image_ok") is False or gpu.get("support") in {"unsupported", "no_kernel_image", "cuda_error"}:
+        detail = gpu.get("kernel_image_error") or gpu.get("support") or "kernel probe failed"
+        archs = (report.get("build") or {}).get("cuda_architectures") or "unknown"
+        raise RuntimeError(f"Tela CUDA kernels cannot run on {gpu.get('name', 'this GPU')} "
+                           f"(sm_{gpu.get('cc', '?')}, build architectures: {archs}): {detail}.")
     library = find_h3_library(executable)
-    worker = Path(__file__).resolve().with_name("latent_worker.py")
-    try:
-        probe = subprocess.run(
-            [sys.executable, str(worker), "--abi", str(library)],
-            capture_output=True, encoding="utf-8", errors="replace", timeout=6,
-            env=tela_subprocess_env(executable, library=library),
-            creationflags=flags,
-        )
-        if probe.returncode:
-            raise RuntimeError(probe.stderr.strip().splitlines()[-1] if probe.stderr.strip() else f"exit code {probe.returncode}")
-        native_abi = int(probe.stdout.strip())
-    except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError) as error:
-        raise RuntimeError(f"Could not verify the H3 library at {library}: {error}") from error
-    if abi != native_abi:
-        raise RuntimeError(f"Tela CLI reports H3 ABI {abi}, but library {library} reports ABI {native_abi}.")
+    probe_native_abi(executable, library, abi)
     version = report.get("version") or read_cli_version(executable, abi, diagnostic_env, flags)
-    return {**gpu, "abi_version": abi, "version": version, "library": str(library)}
+    return {**gpu, "abi_version": abi, "version": version, "library": str(library),
+            "cuda_toolkit": (report.get("build") or {}).get("cuda_toolkit")}
 
 
 def read_cli_version(executable, abi, env, flags):
@@ -507,11 +566,11 @@ def read_doctor_text(command, env, flags):
     title = re.search(r"tela doctor\s+v(\S+) \(abi v(\d+)\)", result.stdout)
     if not title:
         raise RuntimeError("Tela did not return a diagnostic report.")
-    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_\d+\) \| ([\d.]+) GB / ([\d.]+) GB free \| (\S+)", result.stdout)
+    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_(\d+)\) \| ([\d.]+) Gi?B / ([\d.]+) Gi?B free \| (\S+)", result.stdout)
     gpu = {"ok": gpu_line is not None}
     if gpu_line:
-        name, free, total, support = gpu_line.groups()
-        gpu.update(name=name, vram_free_mb=round(float(free) * 1024),
+        name, cc, free, total, support = gpu_line.groups()
+        gpu.update(name=name, cc=int(cc), vram_free_mb=round(float(free) * 1024),
                    vram_total_mb=round(float(total) * 1024), support=support)
     return {"abi_version": int(title[2]), "version": title[1], "gpu": gpu}
 
@@ -680,7 +739,7 @@ def run_output_process(
 
 
 def _emit_tela_summary(log_path: Path) -> None:
-    mapped = evictions = None
+    mapped = evictions = peak_gib = None
     branch_lora = False
     degraded = False
     pageable = False
@@ -696,11 +755,14 @@ def _emit_tela_summary(log_path: Path) -> None:
                     match = re.search(r"\btext_evictions=(\d{1,10})\b", line)
                     if match:
                         evictions = int(match[1])
+                    peak = re.search(r"\bpeak_vram=(\d+(?:\.\d+)?)GiB\b", line)
+                    if peak:
+                        peak_gib = peak[1]
                     branch_lora |= "OFF(branch_lora)" in line
                 elif "preload_codecs degraded to disk" in line:
                     degraded = True
                     logger.warning("[Mie-Tela] %s", line)
-                if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled")):
+                if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled", "tela: warning: window:")):
                     pageable |= "heap_host_pageable" in line
                     logger.warning("[Mie-Tela] %s", line)
                 elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ")):
@@ -715,6 +777,8 @@ def _emit_tela_summary(log_path: Path) -> None:
         fields.append(f"file-backed weights {mapped / 2**30:.2f} GiB")
     if evictions is not None:
         fields.append(f"text encoder evictions {evictions}")
+    if peak_gib is not None:
+        fields.append(f"peak VRAM {peak_gib} GiB")
     if branch_lora:
         fields.append("fused kernels disabled by branch LoRA")
     if fields:

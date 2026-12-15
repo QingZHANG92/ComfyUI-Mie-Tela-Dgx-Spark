@@ -104,6 +104,9 @@ class TelaSummaryTest(unittest.TestCase):
         self.assertIn("RAM Budget", fallback)
         pageable = summary("[tela:perf:warn] heap_host_pageable(x1: cudaHostRegister_fallback)")
         self.assertIn("pageable host memory", pageable)
+        current = summary("[tela:perf] cuda_graph=ON(nodes=800,replays=6) total=2.4s peak_vram=22.09GiB")
+        self.assertIn("peak VRAM 22.09 GiB", current)
+        self.assertNotIn("text encoder evictions", current)
 
     def test_window_plan_prompt_and_warning_survive_long_worker_logs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -112,6 +115,7 @@ class TelaSummaryTest(unittest.TestCase):
                 "render_settings sampling=auto frames=243 budget=6gb\n"
                 "context_window mode=auto W=22 (73f) windows=5 rope=local blend=pin\n"
                 "tela: context windowing enabled (single-pass estimate exceeds budget)\n"
+                "tela: warning: window: --window-frames 22 collapses to a single pass\n"
                 "context_window_prompts windows=5 ms=130.0\n"
                 + "unrelated diagnostic line\n" * 1000
                 + "window_step window=5/5 step=6/6\nrender · render · 10.1 s\n",
@@ -123,6 +127,7 @@ class TelaSummaryTest(unittest.TestCase):
             for line in ("render_settings", "context_window mode", "context_window_prompts", "window_step", "render ·"):
                 self.assertIn(line, content)
             self.assertIn("WARNING", next(line for line in records.output if "context windowing enabled" in line))
+            self.assertIn("WARNING", next(line for line in records.output if "collapses to a single pass" in line))
             self.assertNotIn("unrelated diagnostic", content)
 
 
@@ -134,7 +139,8 @@ class RuntimeProbeTest(unittest.TestCase):
             (root / "bin").mkdir()
             for platform, old, new in (("win32", "bin/h3.dll", "bin/tela.dll"),
                                        ("linux", "lib/libh3.so", "lib/libtela.so")):
-                with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                with (self.subTest(platform=platform), patch.object(sys, "platform", platform),
+                      patch("platform.machine", return_value="x86_64")):
                     exe = root / "bin" / "tela"
                     (root / new).touch()
                     self.assertEqual(backend.find_h3_library(exe), root / new)
@@ -147,12 +153,31 @@ class RuntimeProbeTest(unittest.TestCase):
             executable = pathlib.Path(folder) / "tela.exe"
             executable.touch()
             with (patch.dict(os.environ, {"TELA_EXECUTABLE": str(executable)}),
+                  patch("platform.machine", return_value="x86_64"),
                   patch.object(backend, "load_runtime_release", return_value=bundled),
                   patch.object(backend.subprocess, "run", return_value=Mock(
                       returncode=0, stdout="sfumato tela 0.5.99 (abi v4)\n",
                   ))):
                 with self.assertRaisesRegex(RuntimeError, "0.5.99.*not approved"):
                     backend.find_executable()
+
+    def test_kernel_probe_failure_overrides_cuda_device_detection(self):
+        report = dict(version="0.5.21", abi_version=5, build={"cuda_architectures": "86,89"},
+                      gpu=dict(ok=True, name="GB10", cc=121, kernel_image_ok=False,
+                               support="no_kernel_image", kernel_image_error="cudaErrorNoKernelImageForDevice"))
+        with patch.object(backend.subprocess, "run", return_value=Mock(stdout=json.dumps(report))) as run:
+            with self.assertRaisesRegex(RuntimeError, "GB10.*sm_121.*86,89.*cudaErrorNoKernelImageForDevice"):
+                backend.probe_tela_runtime(pathlib.Path("tela"))
+        run.assert_called_once()
+
+    def test_new_doctor_text_accepts_gib(self):
+        output = ("sfumato - tela doctor  v0.5.21 (abi v5)\n"
+                  "gpu  NVIDIA GB10 (sm_121) | 97.9 GiB / 121.7 GiB free | supported | unified\n")
+        with patch.object(backend.subprocess, "run", return_value=Mock(stdout=output)):
+            report = backend.read_doctor_text(["tela", "doctor"], {}, 0)
+        self.assertTrue(report["gpu"]["ok"])
+        self.assertEqual(report["gpu"]["cc"], 121)
+        self.assertEqual(report["gpu"]["vram_total_mb"], round(121.7 * 1024))
 
     @unittest.skipUnless(os.name == "nt", "requires the Windows diagnostic fallback")
     def test_windows_doctor_falls_back_when_json_cannot_encode_paths(self):

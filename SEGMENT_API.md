@@ -27,8 +27,8 @@ def accepts_segment_v1(object_info):
 | 请求 | samples 与历史输入 | 正常执行时底层采样数 |
 |---|---|---:|
 | 一采硬切 | `empty latent`，空 H3 画布，`history_frames=0`，不接 previous | 1 |
-| 一采只续画面 | `video_only`，接上一段一采视频或 AV | v0.5.20 普通续接为 1，固定音轨路径为 2 |
-| 一采音画续接 | `audio_video`，接上一段 AV。普通续接同时遮罩音画历史 | v0.5.20 为 1，v0.5.19 为 2 |
+| 一采只续画面 | `video_only`，接上一段一采视频或 AV | v0.5.20 或 v0.5.21 普通续接为 1，固定音轨路径为 2 |
+| 一采音画续接 | `audio_video`，接上一段 AV。普通续接同时遮罩音画历史 | v0.5.20 或 v0.5.21 为 1，v0.5.19 为 2 |
 | 一采只续声音 | `audio_only`，接上一段 AV，局部锁定声音并生成新画面 | 1 |
 | 二采硬切 | `input latent`，接本幕一采 AV 或放大后的 AV，接 original_audio | 1 |
 | 二采只续画面 | `input latent`，本幕放大 AV，接上一段二采视频或 AV、history_frames 和 original_audio | 1 |
@@ -41,7 +41,7 @@ def accepts_segment_v1(object_info):
 - `audio_video` 使用上一段 `av_latent` 中的画面和声音历史。
 - `audio_only` 使用上一段 `av_latent` 中的声音历史，当前段不锁画面。
 
-Tela v0.5.20 的单次续接使用 `audio=generate` 和 `decode=off`，调用一次 `tela_render`。从 `tela_get_audio_latent` 复制已还原缩放的音频 latent，再直接用 Audio VAE 解码，避免逐段归一化改变响度。39 帧历史对应 12 个视频时间步和 65 个音频时间步。两路历史按 latent 对齐，独立解码后 PCM 边界可能有差异。需要生成音频时不要接 Keep Audio。
+Tela v0.5.20 或 v0.5.21 的单次续接使用 `audio=generate` 和 `decode=off`，调用一次 `tela_render`。从 `tela_get_audio_latent` 复制已还原缩放的音频 latent，再直接用 Audio VAE 解码，避免逐段归一化改变响度。39 帧历史对应 12 个视频时间步和 65 个音频时间步。两路历史按 latent 对齐，独立解码后 PCM 边界可能有差异。需要生成音频时不要接 Keep Audio。
 
 **自动选择执行方式。** `video_only` 在运行时支持回放音频、未接 Keep Audio、模型配置相同且漂移控制为 `off` 或 `anchor` 时一次生成。旧运行时、回放能力探测失败、不同的续接模型或 Keep Audio 会沿用固定音轨路径。动态遮罩仍逐步回放。采样开始后若出错，直接报告错误，不自动重跑。
 
@@ -49,7 +49,7 @@ Tela v0.5.20 的单次续接使用 `audio=generate` 和 `decode=off`，调用一
 
 **多声样。** Ref2VA 使用参考图或参考视频时，三种单次续接路径均可带 1–3 段参考音频。只传本段发言角色的声样，按顺序编译 Audio 编号。普通音画续接请省略 `continuation_model`，仅更改 video_vae 也会触发双模型路径。最终解码可以单独选择 VAE。
 
-Tela v0.5.19 使用普通渲染的局部音频锁定。39 帧对应 1.625 秒、65 个音频时间步、12 个视频时间步。先传入前一段最后 52,000 个 32 kHz 采样点并指定 `audio=forced:0ms-1625ms`，取回整段 PCM。音画续接再按视频遮罩回放，保留这条 PCM。直接连接时 AV 的内部元数据可复用原波形。仅保存两路张量的旧存档会先用 Audio VAE 解码，波形可能有损。B 段不能同时使用 Keep Audio 或额外独立音频参考。音画续接指定不同的 `continuation_model` 时，即使使用 v0.5.20 也保留此路径，确保两套模型分别生效。
+Tela v0.5.19 使用普通渲染的局部音频锁定。39 帧对应 1.625 秒、65 个音频时间步、12 个视频时间步。先传入前一段最后 52,000 个 32 kHz 采样点并指定 `audio=forced:0ms-1625ms`，取回整段 PCM。音画续接再按视频遮罩回放，保留这条 PCM。直接连接时 AV 的内部元数据可复用原波形。仅保存两路张量的旧存档会先用 Audio VAE 解码，波形可能有损。B 段不能同时使用 Keep Audio 或额外独立音频参考。音画续接指定不同的 `continuation_model` 时，即使使用 v0.5.20 或 v0.5.21 也保留此路径，确保两套模型分别生效。
 
 首段和硬切不传 previous，history_frames 为 0，模式保持默认。二采传原始音轨和本段放大 AV，沿用一采的续接模式。`audio_only` 直接细化当前段画面，组装时画面单独解码，裁掉本段开头的重叠时长后硬切。其余续接模式只锁定画面前缀，可以按时间轴拼接去重后的视频 latent。音频按同一剪点去重。90 帧接 90 帧、重叠 39 帧应交付 141 帧。
 
@@ -77,13 +77,13 @@ second = graph.node("MieTelaSegmentSamplerV1", "refine_A",
 
 | 模式 | 使用方法 | 一采续接调用次数 |
 |---|---|---:|
-| `anchor` | 保持画面历史硬锁，新增画面逐渐匹配第一段各 latent 通道的均值与标准差 | v0.5.20 普通画面或音画续接为 1，固定音轨路径为 2 |
+| `anchor` | 保持画面历史硬锁，新增画面逐渐匹配第一段各 latent 通道的均值与标准差 | v0.5.20 或 v0.5.21 普通画面或音画续接为 1，固定音轨路径为 2 |
 | `dynamic` | 对临时历史按相邻 sigma 比值调节遮罩，最后最多四个时间步逐步减到 0 | 1 + steps |
 | `dynamic_anchor` | 动态遮罩后再调整新增画面 | 1 + steps |
 
 两种带 anchor 的模式都要求 `anchor_latent` 接本镜头第一段的同尺寸视频或 AV latent，长度应超过历史帧数。统计时跳过参考段开头与历史等长的区间。新增区间前 10 个 latent 时间步逐步增加到 `anchor_strength`（0–1，默认 0.25）。不改写原有历史或音频。强度过高可能使人脸偏暗、运动边缘出现颗粒。有意变光、换景时建议保持关闭。
 
-动态模式仅支持 Euler，至少 2 步，不接 sampler_override，需要固定音轨的回放路径。逐步回放会增加耗时且可能漏掉提示词指定的物体。v0.5.20 也会先生成固定音轨，再逐步回放。输出 `render_calls` 计入各步。两项都只在单条 FL2VA 场景做过实机对照。
+动态模式仅支持 Euler，至少 2 步，不接 sampler_override，需要固定音轨的回放路径。逐步回放会增加耗时且可能漏掉提示词指定的物体。v0.5.20 或 v0.5.21 也会先生成固定音轨，再逐步回放。输出 `render_calls` 计入各步。两项都只在单条 FL2VA 场景做过实机对照。
 
 ## 输出与持久化
 

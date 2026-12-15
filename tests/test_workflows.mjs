@@ -69,7 +69,14 @@ for (const file of graphs) {
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");
-    if (canvas) {
+    if (file === "DGX Spark H3 FL2VA.json") {
+        assert.deepEqual(canvas.widgets_values, [320, 192, 22]);
+        assert(canvas.inputs.every(input => input.link === null));
+        const settings = graph.nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");
+        assert.deepEqual(settings.widgets_values, ["minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors",
+            "M+N", 2, 0.2, 4, 2, 0]);
+        assert.equal(graph.nodes.find(n => n.type === "CreateVideo").widgets_values[0], 24);
+    } else if (canvas) {
         const source = (node, name, slot) => {
             const input = node.inputs.find(p => p.name === name);
             const edge = graph.links.find(l => l[0] === input?.link);
@@ -156,6 +163,10 @@ for (const file of graphs) {
         assert.deepEqual(source("CreateVideo", "fps"), ["GetVideoComponents", 2]);
     }
     for (const image of graph.nodes.filter(node => node.type === "MieTelaImage")) {
+        if (file === "DGX Spark H3 Image.json") {
+            assert.equal(image.widgets_values[0], "minimax_h3_image_pruned_bf16.safetensors");
+            assert.deepEqual(image.widgets_values.slice(5, 7), [512, 512]);
+        }
         const expected = file === "Tela H3 Image Edit.json"
             ? "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors" : "auto";
         assert.equal(image.widgets_values[3], expected);
@@ -255,4 +266,51 @@ const adapters = ref.nodes.filter(n => n.type === "MieTelaAddLoRA");
 assert.equal(adapters.length, 1);
 assert.deepEqual(adapters[0].widgets_values, Object.values(adapters[0].widgets_values_named));
 assert.equal(JSON.parse(adapters[0].widgets_values[3])[0].strength, 0.4);
+
+// The server architecture controls managed actions. A local ARM user can still choose a build.
+const builds = { choices: [], external: true, local: true, executable: "tela", reason: "Linux ARM64" };
+const runtimeApi = { async fetchApi(url) {
+    assert.equal(url, "/mie/tela/check-runtime?action=builds");
+    return { ok: true, json: async () => builds };
+} };
+const element = () => ({
+    dataset: {}, innerHTML: "",
+    append(child) { this.innerHTML += child.innerHTML; },
+    addEventListener() {}, removeAttribute() {}, replaceChildren() {},
+    querySelectorAll() {
+        return Array.from(this.innerHTML.matchAll(/data-role="([^"]+)"/g), m => ({ ...element(), dataset: {role: m[1]} }));
+    },
+});
+const runtimeScript = read("../js/runtime_status.js").replace(/^import .*;$/gm, "")
+    .replace("import.meta.url", JSON.stringify(import.meta.url));
+runInNewContext(runtimeScript, {app, api: runtimeApi, document: {createElement: element, head: element()}, URL, AbortSignal});
+class RuntimeNode {
+    buttons = {};
+    addWidget(type, name, value, callback) { return this.buttons[name] = {callback}; }
+    addDOMWidget() {}
+    computeSize() { return [400, 200]; }
+    setSize(size) { this.size = size; }
+    setDirtyCanvas() {}
+}
+extension.beforeRegisterNodeDef(RuntimeNode, {name: "MieTelaCheckRuntime"});
+const runtime = new RuntimeNode();
+runtime.onNodeCreated();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(runtime.telaRollbackButton.disabled, true);
+const update = runtime.buttons["Update Tela"];
+assert.ok(!update.disabled);
+await update.callback();
+const panel = runtime.telaRuntimePanel;
+assert.ok(panel.managed.hidden && panel.offline.hidden && !panel.custom.hidden);
+assert.equal(panel.pick.disabled, false);
+assert.equal(panel.pick.textContent, "Choose tela…");
+builds.source = "manual";
+await update.callback();
+assert.equal(panel.disconnect.hidden, false);
+builds.local = false;
+await update.callback();
+assert.ok(panel.pick.disabled && panel.disconnect.disabled);
+builds.source = "TELA_EXECUTABLE";
+await update.callback();
+assert.equal(panel.custom.hidden, true);
 console.log("OK", graphs.length, "workflows,", links, "links,", samplers, "V1 samplers");

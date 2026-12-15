@@ -162,37 +162,37 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
     request_path = work / "request.safetensors"
     output = work / "refined.safetensors"
     config = work / "replay.json"
-    command = [
-        str(executable), "render", "--request", request_path.name, "-o", output.name,
-        "--checkpoint", str(checkpoint_path), "--audio", "generate" if audio_history_steps else "none", "--preview", "off",
-        "--vram-budget", vram_budget, "--lora", "none",
+    # Keep repeated LoRA keys in order. Both backends must reset the previous stack first.
+    options = [
+        ("checkpoint", str(checkpoint_path)), ("audio", "generate" if audio_history_steps else "none"),
+        ("preview", "off"), ("vram-budget", vram_budget), ("lora", "none"),
     ]
     # Replay consumes packed conditions and returns latents. Opening Tela codecs
     # here can require a tokenizer even before the request is read. Explicit off
     # also overrides TELA_PRELOAD_CODECS on both CLI and native workers.
     replay_options = {**(host_options or {}), "preload-codecs": "off"}
-    for key, value in replay_options.items():
-        command.extend((f"--{key}", value))
+    options.extend(replay_options.items())
     if spark is not None:
-        command.extend(("--spark", spark))
-    for spec in lora_arguments(checkpoint_path, loras):
-        command.extend(("--lora", spec))
+        options.append(("spark", spark))
+    options.extend(("lora", spec) for spec in lora_arguments(checkpoint_path, loras))
 
     try:
         save_file(request, request_path)
         if native_replay:
-            cli_options = command[6:]
-            options = [f"{key[2:]}={value}" for key, value in zip(cli_options[::2], cli_options[1::2], strict=True)]
             if audio_history_steps:
                 # The getter needs audio enabled. Decode the returned latent in ComfyUI.
-                options.append("decode=off")
+                options.append(("decode", "off"))
             config.write_text(json.dumps({
                 "library": str(library), "request": request_path.name,
                 "return_audio_steps": audio.shape[-1] if audio_history_steps else 0,
-                "latent_shape": list(video.shape[1:]), "options": options,
+                "latent_shape": list(video.shape[1:]), "options": [f"{key}={value}" for key, value in options],
             }), encoding="utf-8")
             worker = Path(__file__).with_name("latent_worker.py")
             command = [sys.executable, str(worker), str(config), str(output)]
+        else:
+            command = [str(executable), "render", "--request", request_path.name, "-o", output.name]
+            for key, value in options:
+                command.extend((f"--{key}", value))
         description = "a refined H3 latent"
         if not native_replay or not try_resident_task(executable, library, config, output, model_management,
                                                        description, residency_policy=residency_policy):

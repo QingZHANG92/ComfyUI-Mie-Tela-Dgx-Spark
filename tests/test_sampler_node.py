@@ -182,7 +182,7 @@ class SamplerNodeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Tela Check Runtime"):
                 sample("input latent")
             encode.assert_not_called()
-            for version in ("0.5.16", "0.5.18", "0.5.19", "0.5.20"):
+            for version in ("0.5.16", "0.5.18", "0.5.19", "0.5.20", "0.5.21"):
                 identity.return_value = (version, 5)
                 sample("empty latent")
                 self.assertEqual(generate.call_args.kwargs["host_options"], expected)
@@ -751,6 +751,8 @@ class SamplerNodeTest(unittest.TestCase):
             self.assertEqual(npz_files, [])
 
             def fake_refine_process(_cmd, output, *_args, **_kwargs):
+                self.assertEqual([_cmd[i+1] for i, option in enumerate(_cmd) if option == "--lora"],
+                                 ["none", "tao:0.75:fold", "style=-2:-2:branch"])
                 self.assertEqual(_cmd[_cmd.index("--preload-codecs") + 1], "off")
                 self.assertEqual(_cmd[_cmd.index("--ram-budget") + 1], "32gb")
                 self.assertEqual(_cmd[_cmd.index("--request") + 1], "request.safetensors")
@@ -767,7 +769,9 @@ class SamplerNodeTest(unittest.TestCase):
                  patch.object(refine_node, "run_output_process", side_effect=fake_refine_process), \
                  patch.object(refine_node, "load_file", return_value={"video": torch.zeros((24, 12, 32, 20))}):
                 refine_node.refine_latent(
-                    torch.zeros((1, 24, 12, 32, 20)), None, [], "ckpt.safetensors", (), "euler", torch.tensor([0.2, 0.0]), 1, "auto",
+                    torch.zeros((1, 24, 12, 32, 20)), None, [], "ckpt.safetensors",
+                    (backend.LoRA(pathlib.Path("tao"), .75, "fold"), backend.LoRA(pathlib.Path("style=-2"), -2, "branch")),
+                    "euler", torch.tensor([0.2, 0.0]), 1, "auto",
                     host_options={"preload-codecs": "on", "ram-budget": "32gb"},
                 )
             refine_logs = list(temp_dir.rglob("refined.log"))
@@ -787,7 +791,8 @@ class SamplerNodeTest(unittest.TestCase):
                 def resident(_exe, _lib, config, *_args, history=history, **_kwargs):
                     job = json.loads(config.read_text(encoding="utf-8"))
                     self.assertEqual(job["return_audio_steps"], 65 if history else 0)
-                    self.assertIn("lora=tao:0.75:fold", job["options"])
+                    self.assertEqual([x for x in job["options"] if x.startswith("lora=")],
+                                     ["lora=none", "lora=tao:0.75:fold", "lora=style=-2:-2:branch"])
                     self.assertEqual([x for x in job["options"] if x.startswith("preload-codecs=")],
                                      ["preload-codecs=off"])
                     self.assertIn("ram-budget=40gb", job["options"])
@@ -804,7 +809,8 @@ class SamplerNodeTest(unittest.TestCase):
                       patch.object(refine_node, "try_resident_task", side_effect=resident) as run,
                       patch.object(refine_node, "save_file"),
                       patch.object(refine_node, "load_file", return_value={"video": video[0], "audio": audio[0]})):
-                    stack = (backend.LoRA(pathlib.Path("tao"), .75, "auto"),)
+                    stack = (backend.LoRA(pathlib.Path("tao"), .75, "auto"),
+                             backend.LoRA(pathlib.Path("style=-2"), -2, "branch"))
                     with patch.object(load_plugin_module("lora_modes"), "_checkpoint_format", return_value="INT8"):
                         options = {"ram-budget": "40gb"}
                         if preload is not None:
