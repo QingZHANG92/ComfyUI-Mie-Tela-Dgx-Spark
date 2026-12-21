@@ -133,6 +133,32 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event["event"], "progress", event)
         self.fail("Missing runtime preview")
 
+    @unittest.skipUnless(sys.platform in {"win32", "linux"}, "FFmpeg package platforms")
+    async def test_media_install_requires_confirmation_and_cleans_cancelled_upload(self):
+        app = web.Application()
+        app.router.add_post("/runtime", self.node.check_runtime_endpoint)
+        media = load_plugin_module("media_tools")
+        headers = {"X-Mie-Tela-Local": "1"}
+        with (patch("platform.machine", return_value="x86_64"),
+              patch.object(self.node, "CONFIRM_TIMEOUT", 3),
+              patch.object(media, "download_archive") as download):
+            async with TestClient(TestServer(app)) as client:
+                denied = await client.post("/runtime?action=media_install")
+                self.assertEqual(denied.status, 403)
+                bad = await client.post("/runtime?action=media_archive", data=b"bad", headers=headers)
+                self.assertEqual(bad.status, 400)
+                pkg = dict(media.package(), size=3)
+                with patch.object(self.node, "media_package", return_value=pkg):
+                    for action, data in (("media_install", None), ("media_archive", b"zip")):
+                        r = await client.post("/runtime?action=" + action, headers=headers, data=data)
+                        preview = await self.read_preview(r)
+                        self.assertEqual(preview["target"], pkg["name"])
+                        token = {"X-Mie-Tela-Token": preview["token"]}
+                        self.assertEqual((await client.post("/runtime?action=cancel", headers=token)).status, 200)
+                        self.assertIn("cancelled", await r.text())
+                        self.assertFalse(any(p.is_file() for p in self.runtime.rglob("*")))
+                download.assert_not_called()
+
     async def test_manual_confirm_requires_request_token_and_cancel_keeps_selection(self):
         app = web.Application()
         app.router.add_post("/runtime", self.node.check_runtime_endpoint)
@@ -168,7 +194,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 r = await client.post("/runtime?action=update&cuda=cu134")
                 preview = await self.read_preview(r)
                 self.assertEqual(preview["current"], "Tela v0.5.19 · cu128")
-                self.assertEqual(preview["target"], "Tela v0.5.21 · cu134")
+                self.assertEqual(preview["target"], "Tela v0.5.26 · cu134")
                 self.assertIn("cancelled", await r.text())
                 download.assert_not_called()
 
@@ -194,7 +220,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     r = await client.post("/runtime?action=archive", data=body, headers={"X-Mie-Tela-Local": "1"})
                     if expected == "result":
                         preview = await self.read_preview(r)
-                        self.assertEqual(preview["target"], "Tela v0.5.21 · cu128")
+                        self.assertEqual(preview["target"], "Tela v0.5.26 · cu128")
                         verify.assert_not_called()
                         self.assertFalse(self.install.runtime_selection(self.runtime))
                         ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})

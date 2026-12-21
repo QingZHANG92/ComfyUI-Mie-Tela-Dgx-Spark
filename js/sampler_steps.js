@@ -4,10 +4,12 @@ import { api } from "../../scripts/api.js";
 const SAMPLERS = new Set(["MieTelaFL2VASampler", "MieTelaRef2VASampler"]);
 const V2_SAMPLERS = new Set(["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]);
 const TELA_WEIGHT_NODES = new Set([
+    "MieTelaIdeogramImage", "MieTelaViggleRemake", "MieTelaCreateRefMod",
+    "MieTelaIdeogramOptions", "MieTelaViggleOptions", "MieTelaH3ImageOptions",
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
-    "MieTelaRender", "MieTelaAddLoRA", "MieTelaH3Models", "MieTelaImage",
+    "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage", "MieTelaRefVSRSettings",
 ]);
-const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "lora"]);
+const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "plato_key", "video_vae", "audio_vae", "image_vae", "vae", "lora", "refmod", "upscale_model"]);
 const PREVIEW_CONTROLS = ["preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder"];
 const previewPanels = new WeakMap();
 const canonicalPath = (value) => value.replaceAll(String.fromCharCode(92), "/");
@@ -48,7 +50,7 @@ app.registerExtension({
         });
         api.addEventListener("mie_tela_live_preview", ({ detail }) => {
             const node = previewNode(detail.node_id);
-            if (!V2_SAMPLERS.has(node?.type) &&
+            if (node?.type !== "MieTelaImageV2" && !V2_SAMPLERS.has(node?.type) &&
                 (!SAMPLERS.has(node?.type) || !node.widgets?.find(w => w.name === "live_preview")?.value)) return;
             if (detail.mime !== "image/webp" && detail.mime !== "image/jpeg") return;
             let panel = previewPanels.get(node);
@@ -126,7 +128,7 @@ app.registerExtension({
         }
     },
     beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name === "MieTelaNativeUpscaleSettings") {
+        if (["MieTelaNativeUpscaleSettings", "MieTelaSpectralSettings"].includes(nodeData.name)) {
             const created = nodeType.prototype.onNodeCreated;
             nodeType.prototype.onNodeCreated = function (...args) {
                 const result = created?.apply(this, args);
@@ -136,6 +138,8 @@ app.registerExtension({
                     const split = mode.value === "M+N";
                     for (const widget of this.widgets) {
                         // Keep widgets in serialization order, even when inactive.
+                        if (["delta", "min_scale"].includes(widget.name)) widget.hidden = !["on", "speed"].includes(mode.value);
+                        if (widget.name === "fixed_schedule") widget.hidden = !["fixed", "speed fixed"].includes(mode.value);
                         if (["low_res_steps", "high_res_steps", "split_sigma"].includes(widget.name)) widget.hidden = !split;
                         if (widget.name === "refine_denoise") widget.hidden = mode.value !== "denoise";
                         if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = mode.value === "off";

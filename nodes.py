@@ -25,17 +25,47 @@ SAMPLER_MODEL_FIELDS = {
     "video_vae": "vae", "audio_vae": "vae",
 }
 TELA_MODEL_FIELDS = {
+    "MieTelaIdeogramImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders", "vae": "vae"},
+    "MieTelaViggleRemake": SAMPLER_MODEL_FIELDS,
     "MieTelaFL2VASampler": SAMPLER_MODEL_FIELDS,
     "MieTelaRef2VASampler": SAMPLER_MODEL_FIELDS,
-    "MieTelaH3Models": SAMPLER_MODEL_FIELDS,
+    "MieTelaH3Models": {**SAMPLER_MODEL_FIELDS, "plato_key": "plato_keys"},
     "MieTelaH3Sampler": SAMPLER_MODEL_FIELDS,
     "MieTelaPikaLatent": SAMPLER_MODEL_FIELDS,
     "MieTelaRefineLatent": {"checkpoint": "diffusion_models", "lora": "loras"},
     "MieTelaRender": {**SAMPLER_MODEL_FIELDS, "lora": "loras"},
     "MieTelaAddLoRA": {"lora": "loras"},
+    "MieTelaRefModOptions": {"refmod": "refmods"},
+    "MieTelaCreateRefMod": {"video_vae": "vae", "audio_vae": "vae"},
+    "MieTelaRefVSRSettings": {"upscale_model": "latent_upscale_models"},
     "MieTelaImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders",
                      "image_vae": "vae", "video_vae": "vae"},
 }
+
+
+TELA_MODEL_FIELDS.update({
+    "MieTelaIdeogramOptions": TELA_MODEL_FIELDS["MieTelaIdeogramImage"],
+    "MieTelaViggleOptions": SAMPLER_MODEL_FIELDS,
+    "MieTelaH3ImageOptions": {**TELA_MODEL_FIELDS["MieTelaImage"], "plato_key": "plato_keys"},
+})
+
+
+def register_plato_keys():
+    # Also discover sibling folders in shared model libraries configured via extra_model_paths.yaml.
+    roots = [Path(folder_paths.models_dir)]
+    roots.extend(Path(p).parent for p in folder_paths.get_folder_paths("text_encoders")
+                 if Path(p).name.lower() == "text_encoders")
+    for root in dict.fromkeys(roots):
+        folder_paths.add_model_folder_path("plato_keys", str(root / "plato_keys"))
+
+
+def plato_key_input():
+    return io.Combo.Input(
+        "plato_key", display_name="Plato Key", optional=True, socketless=True,
+        options=["none", *folder_paths.get_filename_list("plato_keys")], default="none",
+        tooltip="Leave at none for H3 32B. For a smaller Qwen3-VL, choose its matching projection "
+                "from models/plato_keys. Replay needs an unquantized, single-file Qwen3-VL donor.",
+    )
 
 
 def normalize_prompt_model_paths(data):

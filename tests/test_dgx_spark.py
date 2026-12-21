@@ -26,7 +26,8 @@ class ArmRuntimeTest(unittest.TestCase):
         stack.enter_context(patch.object(Path, "home", return_value=self.home))
         stack.enter_context(patch.object(runtime, "__file__", str(self.home / "plugin/runtime_node.py")))
         stack.enter_context(patch.object(backend, "__file__", str(self.home / "plugin/backend.py")))
-        stack.enter_context(patch.dict(os.environ, TELA_EXECUTABLE="", TELA_HOME=""))
+        stack.enter_context(patch.dict(os.environ, TELA_EXECUTABLE="", TELA_HOME="", TELA_FFMPEG="",
+                                       TELA_FFPROBE="", PATH=str(self.home / "bin")))
         self.which = stack.enter_context(patch.object(backend.shutil, "which", return_value=None))
         self.identity = stack.enter_context(patch.object(backend, "manual_runtime_identity", return_value=("0.5.20", 5)))
         self.run = stack.enter_context(patch.object(backend.subprocess, "run", return_value=Mock(
@@ -95,14 +96,14 @@ class ArmRuntimeTest(unittest.TestCase):
     def test_mixed_prefix_and_abi_cache(self):
         exe = self.make_runtime(self.home / ".local")
         for version, filename, api in (("0.5.18", "libh3.so", "h3"), ("0.5.20", "libtela.so", "tela"),
-                                       ("0.5.21", "libtela.so", "tela")):
+                                       ("0.5.21", "libtela.so", "tela"), ("0.5.26", "libtela.so", "tela")):
             self.identity.return_value = (version, 5)
             lib = self.home / ".local/lib" / filename
             self.assertEqual(backend.find_executable(), exe)
             self.assertEqual(backend.find_h3_library(exe), lib)
             self.assertEqual(self.run.call_args.args[0][-3:], ["--verify-abi", str(lib), api])
             self.assertEqual(backend.find_executable(), exe)
-        self.assertEqual(self.run.call_count, 3)
+        self.assertEqual(self.run.call_count, 4)
         lib.write_bytes(b"replaced")
         self.run.return_value.stdout = "4"
         with self.assertRaisesRegex(RuntimeError, "CLI.*5.*library.*4"):
@@ -113,7 +114,7 @@ class ArmRuntimeTest(unittest.TestCase):
 
     def test_unknown_version_and_wrong_abi_fail_closed(self):
         self.make_runtime(self.home / ".local")
-        for identity in (("0.5.99", 5), ("0.5.20", 4)):
+        for identity in (("0.5.99", 5), ("0.5.20", 4), ("0.5.26", 4)):
             self.identity.return_value = identity
             with self.assertRaisesRegex(RuntimeError, "Unsupported ARM64"):
                 backend.find_executable()
@@ -124,16 +125,19 @@ class ArmRuntimeTest(unittest.TestCase):
         self.assertFalse(status["runtime_ready"])
         self.assertTrue(status["external"])
         self.assertNotIn("download", status)
+        self.assertFalse(status["media"]["install_supported"])
+        self.assertEqual(set(status["media"]["errors"]), {"ffmpeg", "ffprobe"})
         self.assertIn("TELA_EXECUTABLE", status["status"])
         exe = self.make_runtime(self.home / ".local")
-        gpu = dict(name="NVIDIA GB10", cc=121, unified=True, kernel_image_ok=True, cuda_toolkit="13.0", version="0.5.21",
+        self.identity.return_value = ("0.5.26", 5)
+        gpu = dict(name="NVIDIA GB10", cc=121, unified=True, kernel_image_ok=True, cuda_toolkit="13.0", version="0.5.26",
                    vram_total_mb=124607, vram_free_mb=64000, library=str(backend.find_h3_library(exe)), abi_version=5)
         with patch.object(runtime, "probe_tela_runtime", return_value=gpu):
             status = runtime.check_runtime_status()
             self.assertTrue(status["runtime_ready"])
             self.assertTrue(status["external"])
             for detail in ("aarch64", "GB10", "SM 12.1", "unified memory", "13.0", "libtela.so", "ABI 5",
-                           "0.5.21", "Model residency", "CUDA kernel check passed"):
+                           "0.5.26", "Model residency", "CUDA kernel check passed"):
                 self.assertIn(detail, status["status"])
             self.assertNotIn("active_build", status)
             (self.home / ".local/assets/qwen3vl-act-scales.safetensors").unlink()
@@ -161,7 +165,7 @@ class SparkBuildTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         gpu = dict(ok=True, name="GB10", cc=121, kernel_image_ok=False, support="no_kernel_image")
-        report = dict(gpu=gpu, version="0.5.21", abi_version=5)
+        report = dict(gpu=gpu, version=builder.TAG[1:], abi_version=5)
         self.link.write_bytes(b"old")
         with (patch.object(builder, "verify_runtime"),
               patch.object(builder.subprocess, "run", return_value=Mock(stdout=json.dumps(report)))):

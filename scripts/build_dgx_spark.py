@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from install import REQUIRED_COMMON_FILES, linux_arm64, verify_runtime
 
 
-TAG = "v0.5.21"
-COMMIT = "3509c75c85403cfd758709593e10f4d8c93d9992"
+TAG = "v0.5.26"
+COMMIT = "653beed99c32d467e848fbab55383c0b1ef86e99"
 REPOSITORY = "https://github.com/sfumato-ai/tela.git"
 REQUIRED = (*REQUIRED_COMMON_FILES, "assets/qwen3vl-act-scales.safetensors",
             "assets/h3-image-act-scales.safetensors", "bin/tela", "lib/libtela.so", "lib/libtela_w4a4.so")

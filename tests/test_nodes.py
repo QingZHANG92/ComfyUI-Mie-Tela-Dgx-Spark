@@ -18,6 +18,22 @@ nodes = load_plugin_module("nodes")
 
 
 class NodesHelperTest(unittest.TestCase):
+    def test_plato_keys_in_local_and_shared_libraries(self):
+        with (patch.object(nodes.folder_paths, "models_dir", "local/models", create=True),
+              patch.object(nodes.folder_paths, "get_folder_paths",
+                           return_value=["shared/text_encoders", "shared/clip", "local/models/text_encoders"]),
+              patch.object(nodes.folder_paths, "add_model_folder_path", create=True) as register):
+            nodes.register_plato_keys()
+            self.assertEqual([args.args for args in register.call_args_list], [
+                ("plato_keys", str(pathlib.Path("local/models/plato_keys"))),
+                ("plato_keys", str(pathlib.Path("shared/plato_keys"))),
+            ])
+        with patch.object(nodes.folder_paths, "get_filename_list", return_value=["folder/key.safetensors"]):
+            for kind in ("MieTelaH3Models", "MieTelaH3ImageOptions"):
+                inputs = {"plato_key": "folder\\key.safetensors"}
+                nodes.normalize_prompt_model_paths({"prompt": {"1": {"class_type": kind, "inputs": inputs}}})
+                self.assertEqual(inputs["plato_key"], "folder/key.safetensors")
+
     def test_ordered_reference_pictures_sorts_double_digit_indices_numerically(self):
         refs = {
             "ref_image_2": "second",

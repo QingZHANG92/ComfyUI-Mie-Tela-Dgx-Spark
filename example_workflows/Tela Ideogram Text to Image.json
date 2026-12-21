@@ -1,0 +1,382 @@
+{
+  "id": "8a8a93a1-1987-470b-8950-9d306c2feac1",
+  "revision": 0,
+  "last_node_id": 6,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        10
+      ],
+      "size": [
+        2030,
+        132
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 / Quick Guide",
+      "widgets_values": [
+        "**中文**　选择 Ideogram 4.6 dev 主模型、Qwen3-VL 8B 和配套 Flux.2 VAE。修改提示词引号内的标题即可替换海报文字。示例使用 12 步。\n\n**English**　Select the Ideogram 4.6 dev checkpoint, Qwen3-VL 8B and matching Flux.2 VAE. Edit the quoted title in the prompt. This example uses 12 steps."
+      ],
+      "widgets_values_named": {
+        "text": "**中文**　选择 Ideogram 4.6 dev 主模型、Qwen3-VL 8B 和配套 Flux.2 VAE。修改提示词引号内的标题即可替换海报文字。示例使用 12 步。\n\n**English**　Select the Ideogram 4.6 dev checkpoint, Qwen3-VL 8B and matching Flux.2 VAE. Edit the quoted title in the prompt. This example uses 12 steps."
+      },
+      "color": "#253a47",
+      "bgcolor": "#192a35"
+    },
+    {
+      "id": 3,
+      "type": "SaveImage",
+      "pos": [
+        1650,
+        220
+      ],
+      "size": [
+        400,
+        460
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "Tela/ideogram"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "Tela/ideogram"
+      }
+    },
+    {
+      "id": 4,
+      "type": "MieTelaRuntimeSettingsV2",
+      "pos": [
+        20,
+        220
+      ],
+      "size": [
+        360,
+        378
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "auto",
+        "default",
+        false,
+        "Automatic",
+        "default",
+        "auto",
+        "default",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "vram_budget": "auto",
+        "attention_mode": "default",
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "MieTelaIdeogramOptions",
+      "pos": [
+        450,
+        220
+      ],
+      "size": [
+        555,
+        220
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaIdeogramOptions"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "lora_stack",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Ideogram-4.6\\ideogram_4.6_int8_convrot.safetensors",
+        "qwen3vl_8b_int8_convrot.safetensors",
+        "Ideogram-4.6\\flux2-vae.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "Ideogram-4.6\\ideogram_4.6_int8_convrot.safetensors",
+        "text_encoder": "qwen3vl_8b_int8_convrot.safetensors",
+        "vae": "Ideogram-4.6\\flux2-vae.safetensors",
+        "snapback": "default"
+      }
+    },
+    {
+      "id": 6,
+      "type": "MieTelaIdeogramImageV2",
+      "pos": [
+        1120,
+        220
+      ],
+      "size": [
+        460,
+        470
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaIdeogramImageV2"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 3
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "reference_images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "COMFY_AUTOGROW_V3",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": "Add Reference Picture",
+          "locked": null,
+          "name": "reference_images.ref_image_0",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "IMAGE",
+          "pos": null,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "image",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "A Swiss travel poster. Bold black typography reading \"ALPINE\" above a red funicular on a snowy hillside. Flat indigo shadows, warm ivory screen-printed paper. A small yellow sun in the top right.",
+        "custom",
+        1024,
+        1024,
+        12,
+        42,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "prompt": "A Swiss travel poster. Bold black typography reading \"ALPINE\" above a red funicular on a snowy hillside. Flat indigo shadows, warm ivory screen-printed paper. A small yellow sun in the top right.",
+        "size_mode": "custom",
+        "width": 1024,
+        "height": 1024,
+        "steps": 12,
+        "seed": 42,
+        "control_after_generate": "fixed"
+      }
+    }
+  ],
+  "links": [
+    [
+      2,
+      4,
+      0,
+      5,
+      1,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      3,
+      5,
+      0,
+      6,
+      0,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      4,
+      6,
+      0,
+      3,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "floatingLinks": null,
+  "groups": [],
+  "definitions": null,
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.74,
+      "offset": [
+        90,
+        100
+      ]
+    }
+  },
+  "version": 0.4
+}

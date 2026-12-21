@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,35 @@ sampler_node = load_plugin_module("sampler_node")
 
 
 class TelaImageTest(unittest.TestCase):
+    def test_live_still_preserves_edit_conditions_and_ignores_animation_controls(self):
+        latent = load_plugin_module("latent_node")
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(image_node, "find_h3_library", return_value=Path("tela.dll")),
+              patch.object(image_node, "runtime_root", return_value=Path(tmp)),
+              patch.object(image_node, "prepare_vram_for_subprocess"),
+              patch.object(image_node, "tela_subprocess_env", return_value={}),
+              patch.object(image_node, "run_output_process") as run,
+              patch.object(latent, "prepare_live_preview", side_effect=lambda exe, path, opts: (opts, opts, None))):
+            work = Path(tmp)
+            tokenizer = work / "assets/qwen2-tokenizer"
+            tokenizer.mkdir(parents=True)
+            (tokenizer / "vocab.json").touch()
+            settings = dict(live_preview=True, preview_frames=8, preview_size=512, preview_interval=0.5,
+                            cfg=2.5, negative_prompt="blur", spectral="on", gpu_limit="75%")
+            model = dict(checkpoint="h3", text_encoder="text", image_vae="2d", video_vae="3d",
+                         steps=0, sampler="lcm", vram_budget="8gb")
+            image_node.run_image_preview(Path("tela"), work, work / "out.png", settings,
+                                         ["one.png", "two.png"], "edit", 64, 32, 1, model)
+            job = json.loads(Path(run.call_args.args[0][2]).read_text("utf-8"))
+            self.assertEqual((job["frames"], job["live_preview"]["frames"]), (1, 1))
+            self.assertEqual(job["live_preview"]["size"], 512)
+            self.assertEqual(job["references"], ["one.png", "two.png"])
+            self.assertEqual((job["cfg"], job["negative_prompt"]), (2.5, "blur"))
+            for value in ("image-vae=2d", "video-vae=3d", "audio=none", "sampler=lcm", "spectral=on", "gpu-limit=75"):
+                self.assertIn(value, job["image_options"])
+            self.assertFalse(any(x.startswith("steps=") for x in job["image_options"]))
+            self.assertEqual(settings["preview_frames"], 8)
+
     def test_video_vae_picker_follows_image_vae_and_preserves_legacy_auto(self):
         with patch.object(image_node.folder_paths, "get_filename_list", return_value=["custom/renamed.safetensors"]):
             inputs = image_node.TelaImage.define_schema().inputs
@@ -48,7 +78,7 @@ class TelaImageTest(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--video-vae") + 1], str(Path(chosen).resolve()))
             self.assertEqual(cmd[cmd.index("--image-vae") + 1], str(Path("image vae").resolve()))
             run.side_effect = RuntimeError("video VAE encoder not found: missing.safetensors")
-            with self.assertRaisesRegex(RuntimeError, "Video VAE .*reference images"):
+            with self.assertRaisesRegex(RuntimeError, "^video VAE encoder not found: missing.safetensors$"):
                 image_node.TelaImage.execute(*args, reference_images=refs, video_vae="auto")
 
     def test_missing_text_encoder_has_selectable_placeholder(self):

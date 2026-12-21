@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+from functools import lru_cache
 import ctypes
 import hashlib
 import json
@@ -43,12 +44,15 @@ INSTALLED_RELEASE = "mie-tela-release.json"
 ACTIVE_RELEASE = "mie-tela-active.json"
 MANUAL_RUNTIME = "mie-tela-manual.json"
 ABANDONED_STAGE = ".mie-tela-cleanup"
+COPY_PENDING = ".mie-copy-pending"
 
 # Feature approval is separate from ABI compatibility. Audit new releases once
 # here for both CUDA builds. Unlisted identities get no optional native features.
-UNIFIED_H3_FEATURES = frozenset({
-    "resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget",
-})
+_FEATURES_0520 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
+                            "ram_budget", "gpu_limit"})
+_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview"}
+_FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
+_FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -56,8 +60,13 @@ RUNTIME_FEATURES = {
     ("0.5.16", 5): frozenset({"ram_budget"}),
     ("0.5.18", 5): frozenset({"ram_budget"}),
     ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio", "ram_budget"}),
-    ("0.5.20", 5): UNIFIED_H3_FEATURES,
-    ("0.5.21", 5): UNIFIED_H3_FEATURES,
+    ("0.5.20", 5): _FEATURES_0520,
+    ("0.5.21", 5): _FEATURES_0520,
+    ("0.5.22", 5): _FEATURES_0522,
+    ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
+    ("0.5.24", 5): _FEATURES_0524,
+    ("0.5.25", 5): _FEATURES_0525,
+    ("0.5.26", 5): _FEATURES_0525 | {"progress_pass"},
 }
 
 
@@ -88,6 +97,9 @@ def runtime_catalog(root):
                       key=lambda item: (runtime_build(item) == "cu128", version_key(item["version"])), reverse=True)
     if not releases:
         return None
+    if (len({runtime_key(item) for item in releases}) != len(releases)
+            or len({runtime_directory(root, item) for item in releases}) != len(releases)):
+        raise RuntimeError("Tela runtime manifest contains duplicate release keys or installation directories.")
     latest, *older = releases
     return {**latest, "older": older}
 
@@ -143,12 +155,95 @@ def version_key(version):
     return tuple(map(int, match.groups())) if match else ()
 
 
+# 0.19.4 installed Linux 0.5.22 in the 0.5.20 directory, sometimes without
+# an installation record. Match both files from the checksum-verified archives
+# without executing anything during discovery. Size excludes real 0.5.20 cheaply.
+_LINUX_0522_FILES = {
+    "cu128": (166457776, "2863b47179d618d0bb0e9b39d8344aafcb7049b13218962e8ca4be0522a58e65",
+              "bf8d78bf0050620c45c228103595cb49ee29b0ff0be43c32dfaf34141e98c0c2"),
+    "cu134": (143184672, "39966a569a212437eb9a4fd3eb0180b1cf9854f0b746a9d6f32151db058f0eb9",
+              "e173b2d9f6583f416df023ece7719725e9b45f2a017ec0365d1342df55d6b228"),
+}
+
+
+@lru_cache(maxsize=8)
+def _matches_linux_0522(directory, build, _file_identity):
+    _, cli_hash, lib_hash = _LINUX_0522_FILES[build]
+    return (matches_checksum(directory / "bin/tela", cli_hash)
+            and matches_checksum(directory / "lib/libtela.so", lib_hash))
+
+
+def _misplaced_linux_runtime(directory, release):
+    if sys.platform != "linux" or release["version"] != "v0.5.20":
+        return False
+    build = runtime_build(release)
+    if build not in _LINUX_0522_FILES:
+        return False
+    cli, lib = directory / "bin/tela", directory / "lib/libtela.so"
+    if not cli.is_file() or cli.stat().st_size != _LINUX_0522_FILES[build][0] or not lib.is_file():
+        return False
+    identity = tuple((s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in (cli.stat(), lib.stat()))
+    return _matches_linux_0522(directory, build, identity)
+
+
+def repair_linux_layout(root, catalog):
+    """Move only proven, unambiguous managed installations before loading ComfyUI."""
+    if sys.platform != "linux" or os.environ.get("TELA_EXECUTABLE") or os.environ.get("TELA_HOME"):
+        return
+    runtime = root.resolve() / ".runtime"
+    if (not runtime.is_dir() or runtime.is_symlink() or (runtime / MANUAL_RUNTIME).exists()
+            or (runtime / "active.json").exists()):
+        return
+    releases = {(r["version"], runtime_build(r)): r for r in approved_runtime_releases(catalog)}
+    for build in _LINUX_0522_FILES:
+        old, new = releases.get(("v0.5.20", build)), releases.get(("v0.5.22", build))
+        if not old or not new:
+            continue
+        source, target = runtime_directory(runtime, old), runtime_directory(runtime, new)
+        try:
+            if (source.is_symlink() or os.path.lexists(target)
+                    or not is_complete(source, required_runtime_files(new)) or not _misplaced_linux_runtime(source, old)):
+                continue
+            record = source / INSTALLED_RELEASE
+            if record.exists():
+                data = json.loads(record.read_text(encoding="utf-8"))
+                if not isinstance(data, dict) or any(data.get(k) != new.get(k)
+                                                    for k in ("version", "abi", "name", "cuda", "sha256")):
+                    print(f"[Mie-Tela] Conflicting runtime record, leaving {source} in place.", file=sys.stderr)
+                    continue
+            if any((source / name).resolve() != source / name for name in ("bin/tela", "lib/libtela.so")):
+                continue
+            source.rename(target)
+            print(f"[Mie-Tela] Recovered Tela 0.5.22 ({build}): {source} -> {target}", flush=True)
+            selection = runtime_selection(runtime)
+            if selection.get("active") == runtime_key(old):
+                previous = selection.get("previous")
+                activate_runtime(runtime, runtime_key(new), previous if previous != runtime_key(new) else None)
+        except (OSError, ValueError) as error:
+            print(f"[Mie-Tela] Could not complete Tela directory recovery: {error}", file=sys.stderr)
+
+
 def installed_runtimes(runtime_root, bundled):
     installed = {}
-    for release in approved_runtime_releases(bundled):
+    releases = approved_runtime_releases(bundled)
+    for release in releases:
         directory = runtime_directory(runtime_root, release)
-        if is_complete(directory, required_runtime_files(release)):
-            installed.setdefault(runtime_key(release), (directory, release))
+        try:
+            if not is_complete(directory, required_runtime_files(release)):
+                continue
+            misplaced = _misplaced_linux_runtime(directory, release)
+        except OSError as error:
+            print(f"[Mie-Tela] Cannot verify {directory}: {error}", file=sys.stderr)
+            continue
+        if misplaced:
+            # Read-only installations and duplicate copies must never appear
+            # as a 0.5.20 rollback target. Prefer the canonical 0.5.22 path.
+            actual = next((r for r in releases if r["version"] == "v0.5.22"
+                           and runtime_build(r) == runtime_build(release)), None)
+            if actual:
+                installed.setdefault(runtime_key(actual), (directory, actual))
+            continue
+        installed.setdefault(runtime_key(release), (directory, release))
     return installed
 
 
@@ -234,7 +329,7 @@ def rollback_runtime(root, *, verify=None):
 
 
 def is_complete(directory, required=REQUIRED_WINDOWS_FILES):
-    return all((directory / name).is_file() for name in required)
+    return not (directory / COPY_PENDING).exists() and all((directory / name).is_file() for name in required)
 
 
 def runtime_library_path(release):
@@ -271,7 +366,7 @@ def matches_checksum(path, expected):
     return archive_sha256(path) == expected
 
 
-def download_archive(url, path, on_progress=None):
+def download_archive(url, path, on_progress=None, *, chunk_size=CHUNK_SIZE):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise ValueError("Tela runtime downloads require an HTTPS URL.")
@@ -280,7 +375,7 @@ def download_archive(url, path, on_progress=None):
         received = 0
         next_progress = PROGRESS_INTERVAL
         total = int(response.headers.get("Content-Length", 0)) if on_progress else 0
-        while chunk := response.read(CHUNK_SIZE):
+        while chunk := response.read(chunk_size):
             target.write(chunk)
             received += len(chunk)
             if on_progress:
@@ -467,6 +562,8 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
     cached = runtime_root / release["name"]
     destination = runtime_directory(runtime_root, release)
     required = required_runtime_files(release)
+    if _misplaced_linux_runtime(destination, release):
+        raise RuntimeError(f"Cannot install Tela 0.5.20 over a recovered 0.5.22 runtime at {destination}.")
     if is_complete(destination, required):
         discard_cached_archive(cached, known)
         print(f"[Mie-Tela] Runtime already prepared: {destination}", flush=True)
@@ -514,13 +611,16 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
             release = record_verified_runtime(staged, release, verify)
             required = required_runtime_files(release)
 
+        if (destination / COPY_PENDING).exists():
+            raise RuntimeError(f"Tela installation in progress or interrupted at {destination}. "
+                               "If no installer is running, move this incomplete folder aside before retrying.")
         if destination.exists() and not is_complete(destination, required):
             if destination.is_dir() and not destination.is_symlink():
                 shutil.rmtree(destination)
             else:
                 destination.unlink()
 
-        publish_runtime(staged, destination, required)
+        publish_runtime(staged, destination, required, on_progress)
         discard_archive(archive)
         if cached != archive:
             discard_cached_archive(cached, known)
@@ -528,18 +628,85 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
         return destination
 
 
-def publish_runtime(staged, destination, required):
-    # Windows scans or releases native DLLs asynchronously after the verifier exits.
+def windows_access_error(error):
+    return getattr(error, "winerror", None) in (5, 32, 33)
+
+
+def publish_directory(staged, destination, on_progress=None):
+    """Prefer an atomic rename. Some Windows shares allow writes but deny directory moves."""
     for delay in (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, None):
         try:
             staged.rename(destination)
             return
         except OSError as error:
-            if is_complete(destination, required):
-                return
-            if delay is None or getattr(error, "winerror", None) not in (5, 32):
+            if not windows_access_error(error) or destination.exists():
                 raise
+            if delay is None:
+                break
+            if on_progress:
+                on_progress({"event": "progress", "phase": "publish_retry"})
             sleep(delay)
+
+    if on_progress:
+        on_progress({"event": "progress", "phase": "publish_copy"})
+    print(f"[Mie-Tela] Windows blocked the directory move. Copying and verifying files at {destination}.", flush=True)
+    copy_verified_directory(staged, destination)
+
+
+def copy_verified_directory(staged, destination):
+    # Only populate a new directory. Readers ignore it until every byte has been verified.
+    destination.mkdir()
+    pending = destination / COPY_PENDING
+    created = [destination]
+
+    def copy_contents(parent, output):
+        # iterdir propagates access errors. A recursive glob could silently skip files.
+        for source in parent.iterdir():
+            target = output / source.name
+            if source.is_symlink() or getattr(source, "is_junction", lambda: False)():
+                raise RuntimeError(f"Unexpected link in staged installation: {source}")
+            if source.is_dir():
+                target.mkdir()
+                created.append(target)
+                copy_contents(source, target)
+                continue
+            digest = hashlib.sha256()
+            with source.open("rb") as incoming, target.open("xb") as outgoing:
+                created.append(target)
+                while chunk := incoming.read(CHUNK_SIZE):
+                    outgoing.write(chunk)
+                    digest.update(chunk)
+            if archive_sha256(target) != digest.hexdigest():
+                raise RuntimeError(f"SHA-256 mismatch after copying {target}. Check the destination drive.")
+
+    try:
+        pending.touch(exist_ok=False)
+        created.append(pending)
+        copy_contents(staged, destination)
+        pending.unlink()
+    except BaseException:
+        # Never remove an unrelated file a concurrent installer or user may have added.
+        for path in reversed(created):
+            try:
+                if path.is_dir():
+                    path.rmdir()
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                break  # Keep the pending marker if a partial install cannot be removed.
+        raise
+
+
+def publish_runtime(staged, destination, required, on_progress=None):
+    try:
+        publish_directory(staged, destination, on_progress)
+    except OSError as error:
+        if is_complete(destination, required):
+            return
+        if isinstance(error, PermissionError) or windows_access_error(error):
+            raise RuntimeError(f"Cannot write the Tela runtime to {destination}. Check folder permissions "
+                               f"or set TELA_EXECUTABLE to a local executable and restart ComfyUI. {error}") from error
+        raise
 
 
 def record_verified_runtime(directory, release, verify):
@@ -653,6 +820,7 @@ def main(*, offline_only=False, update=False):
 
     offline_archive = root / release["name"]
     runtime_root = root / ".runtime"
+    repair_linux_layout(root, release)
     if offline_only and not (offline_archive.is_file() or (runtime_root / release["name"]).is_file()):
         return 0
     if update or os.environ.get("TELA_EXECUTABLE") or os.environ.get("TELA_HOME"):

@@ -1,6 +1,10 @@
 import { app } from "../../scripts/app.js";
 
-const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage"]);
+const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
+    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2", "MieTelaCreateRefMod"]);
+const REF2VA_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaRef2VAReferencesV2"]);
+const REFERENCE_NODES = new Set([...REF2VA_NODES, "MieTelaImage",
+    "MieTelaImageV2", ...BATCH_REFERENCES]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
 
@@ -33,15 +37,18 @@ function presentReferences(node) {
     }
     pictureSlots.sort((a, b) => a.index - b.index);
     let connectedIndex = 0;
+    const prefix = BATCH_REFERENCES.has(node.type) ? "Image Input " : "Picture ";
     for (const { input } of pictureSlots) {
-        input.label = input.link == null ? "Add Reference Picture" : "Picture " + (++connectedIndex);
+        input.label = input.link == null ? "Add Reference Picture" : prefix + (++connectedIndex);
     }
     audioSlots.sort((a, b) => a.index - b.index);
+    // A guide soundtrack can precede these clips in the model's <Audio N> tags.
+    const audioLabel = REF2VA_NODES.has(node.type) ? "Reference Audio " : "Audio ";
     let nextAudio = 1;
     const hasAudio = audioSlots.some(({ input }) => input.link != null);
     for (const { input, index } of audioSlots) {
         if (index > 0) input.hidden = !hasAudio;
-        input.label = input.link == null ? "Add Reference Audio" : "Audio " + nextAudio++;
+        input.label = input.link == null ? "Add Reference Audio" : audioLabel + nextAudio++;
     }
     node.setDirtyCanvas?.(true, true);
 }
@@ -50,6 +57,16 @@ app.registerExtension({
     name: "Mie.TelaRef2VAReferences",
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (!REFERENCE_NODES.has(nodeData.name)) return;
+        if (nodeData.name === "MieTelaCreateRefMod") {
+            const original = nodeType.prototype.onExecuted;
+            nodeType.prototype.onExecuted = function (output) {
+                original?.apply(this, arguments);
+                const message = output?.text?.[0];
+                if (message) app.extensionManager?.toast?.add({
+                    severity: "success", summary: "Tela Create RefMod", detail: message, life: 6000,
+                });
+            };
+        }
         for (const hook of ["onNodeCreated", "onConfigure", "onConnectionsChange"]) {
             const original = nodeType.prototype[hook];
             nodeType.prototype[hook] = function (...args) {

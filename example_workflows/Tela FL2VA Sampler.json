@@ -266,7 +266,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": []
         },
         {
@@ -282,7 +281,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             9
           ]
@@ -300,7 +298,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             8
           ]
@@ -486,7 +483,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             3
           ]
@@ -622,7 +618,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -724,7 +719,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             1
           ]
@@ -842,7 +836,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             2
           ]
@@ -1019,7 +1012,7 @@
     },
     {
       "id": 11,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1034,11 +1027,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 8
     }
   ],

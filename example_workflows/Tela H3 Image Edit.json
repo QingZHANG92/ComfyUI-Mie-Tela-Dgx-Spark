@@ -1,110 +1,355 @@
 {
   "id": "74011055-cd03-4609-ac9f-efb07895a5a2",
   "revision": 0,
-  "last_node_id": 5,
-  "last_link_id": 2,
+  "last_node_id": 10,
+  "last_link_id": 8,
   "nodes": [
     {
       "id": 3,
       "type": "LoadImage",
       "pos": [
-        60,
-        96
+        775,
+        730
       ],
       "size": [
-        390,
-        495
+        320,
+        320
       ],
       "flags": {},
       "order": 0,
       "mode": 0,
+      "showAdvanced": null,
       "properties": {
         "Node name for S&R": "LoadImage"
       },
+      "inputs": [],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "IMAGE",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            3
+          ]
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "MASK",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MASK",
+          "pos": null,
+          "links": null
+        }
+      ],
+      "title": "01  Original · 原图",
+      "widgets_values": [
+        "H3_Image_Spectral_00001_.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "H3_Image_Spectral_00001_.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "SaveImage",
+      "pos": [
+        2035,
+        220
+      ],
+      "size": [
+        400,
+        460
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
       "inputs": [
         {
-          "name": "image",
-          "type": "COMBO",
-          "widget": {
-            "name": "image"
-          },
-          "link": null
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "link": 6
         }
       ],
       "outputs": [
         {
-          "name": "IMAGE",
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
           "type": "IMAGE",
-          "links": [
-            2
-          ]
-        },
-        {
-          "name": "MASK",
-          "type": "MASK",
+          "pos": null,
           "links": null
         }
       ],
+      "title": "03  Save Image · 编辑结果",
       "widgets_values": [
-        "H3_Image_00001_.png",
-        "image"
+        "Tela/H3_Image_Edit"
       ],
       "widgets_values_named": {
-        "image": "H3_Image_00001_.png",
-        "upload": "image"
-      },
-      "title": "01  Original · 原图"
+        "filename_prefix": "Tela/H3_Image_Edit"
+      }
     },
     {
-      "id": 1,
-      "type": "MieTelaImage",
+      "id": 4,
+      "type": "MarkdownNote",
       "pos": [
-        510,
-        96
+        20,
+        1140
       ],
       "size": [
-        560,
-        495
+        2415,
+        316
       ],
       "flags": {},
       "order": 1,
       "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 / Quick Guide",
+      "widgets_values": [
+        "**中文**　加载 H3 Image Spectral V2 生成的蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。　采样预览可在 Live Preview 关闭。\n\n**English**　Load the blue teapot from H3 Image Spectral V2 or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change. Turn off Live Preview to skip sampling previews."
+      ],
+      "widgets_values_named": {
+        "text": "**中文**　加载 H3 Image Spectral V2 生成的蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。　采样预览可在 Live Preview 关闭。\n\n**English**　Load the blue teapot from H3 Image Spectral V2 or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change. Turn off Live Preview to skip sampling previews."
+      },
+      "color": "#253a47",
+      "bgcolor": "#192a35"
+    },
+    {
+      "id": 6,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        1150,
+        835
+      ],
+      "size": [
+        296,
+        112
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaImage"
+        "Node name for S&R": "ResizeImageMaskNode",
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0"
       },
       "inputs": [
         {
-          "name": "reference_images",
-          "type": "COMFY_AUTOGROW_V3",
-          "link": null
-        },
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 3
+        }
+      ],
+      "outputs": [
         {
-          "name": "reference_images.ref_image_0",
-          "shape": 7,
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
           "type": "IMAGE",
-          "link": 2,
-          "label": "Picture 1"
-        },
+          "pos": null,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
+    },
+    {
+      "id": 7,
+      "type": "MieTelaRuntimeSettingsV2",
+      "pos": [
+        20,
+        220
+      ],
+      "size": [
+        360,
+        378
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
+      },
+      "inputs": [
         {
-          "name": "reference_images.ref_image_1",
-          "label": "Add Reference Picture",
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
           "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "name": "lora_stack",
-          "shape": 7,
-          "type": "MIE_TELA_LORA_STACK",
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
           "link": null
         }
       ],
       "outputs": [
         {
-          "name": "image",
-          "type": "IMAGE",
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
           "links": [
-            1
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "8gb",
+        "default",
+        false,
+        "Automatic",
+        "default",
+        "auto",
+        "default",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "vram_budget": "8gb",
+        "attention_mode": "default",
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "MieTelaH3ImageOptions",
+      "pos": [
+        835,
+        220
+      ],
+      "size": [
+        555,
+        220
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3ImageOptions"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "lora_stack",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            5
           ]
         }
       ],
@@ -112,147 +357,364 @@
         "minimax_h3_image_pruned_int8_convrot.safetensors",
         "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
         "minimax_h3_image_vae_fp16.safetensors",
-        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "text_encoder": "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "image_vae": "minimax_h3_image_vae_fp16.safetensors",
+        "video_vae": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 9,
+      "type": "MieTelaImageV2",
+      "pos": [
+        1505,
+        220
+      ],
+      "size": [
+        460,
+        750
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaImageV2"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 5
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "reference_images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "COMFY_AUTOGROW_V3",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": "Picture 1",
+          "locked": null,
+          "name": "reference_images.ref_image_0",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "IMAGE",
+          "pos": null,
+          "link": 7
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": "Add Reference Picture",
+          "locked": null,
+          "name": "reference_images.ref_image_1",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "IMAGE",
+          "pos": null,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "image",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
         "In <Picture 1>, change the teapot from blue to bright red. Keep everything else unchanged.",
         2048,
         2048,
         0,
         314159,
         "fixed",
-        "euler",
-        "8gb"
+        "lcm"
       ],
       "widgets_values_named": {
-        "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
-        "text_encoder": "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "image_vae": "minimax_h3_image_vae_fp16.safetensors",
-        "video_vae": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
         "prompt": "In <Picture 1>, change the teapot from blue to bright red. Keep everything else unchanged.",
         "width": 2048,
         "height": 2048,
         "steps": 0,
         "seed": 314159,
         "control_after_generate": "fixed",
-        "sampler": "euler",
-        "vram_budget": "8gb"
-      },
-      "title": "02  Tela Image · 指令编辑"
+        "sampler": "lcm"
+      }
     },
     {
-      "id": 2,
-      "type": "SaveImage",
+      "id": 10,
+      "type": "MieTelaPreviewSettings",
       "pos": [
-        1130,
-        96
+        450,
+        220
       ],
       "size": [
-        390,
-        495
+        315,
+        250
       ],
       "flags": {},
-      "order": 2,
+      "order": 5,
       "mode": 0,
-      "properties": {},
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaPreviewSettings"
+      },
       "inputs": [
         {
-          "name": "images",
-          "type": "IMAGE",
-          "link": 1
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Live Preview",
+          "locked": null,
+          "name": "live_preview",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_preview"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Refresh Interval (s)",
+          "locked": null,
+          "name": "preview_interval",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "FLOAT",
+          "widget": {
+            "name": "preview_interval"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Long Edge",
+          "locked": null,
+          "name": "preview_size",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_size"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Frames",
+          "locked": null,
+          "name": "preview_frames",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_frames"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Playback FPS",
+          "locked": null,
+          "name": "preview_fps",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_fps"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Decoder",
+          "locked": null,
+          "name": "preview_decoder",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "COMBO",
+          "widget": {
+            "name": "preview_decoder"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "options",
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 4
         }
       ],
       "outputs": [
         {
-          "name": "images",
-          "type": "IMAGE",
-          "links": null
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "options",
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            8
+          ]
         }
       ],
       "widgets_values": [
-        "Tela/H3_Image_Edit"
+        true,
+        1,
+        512,
+        1,
+        12,
+        "Latent2RGB"
       ],
       "widgets_values_named": {
-        "filename_prefix": "Tela/H3_Image_Edit"
-      },
-      "title": "03  Save Image · 编辑结果"
-    },
-    {
-      "id": 4,
-      "type": "Note",
-      "pos": [
-        60,
-        665
-      ],
-      "size": [
-        700,
-        180
-      ],
-      "flags": {},
-      "order": 3,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [],
-      "properties": {},
-      "widgets_values": [
-        "加载蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 <Picture 1> 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。"
-      ],
-      "title": "用参考图编辑",
-      "color": "#243640",
-      "bgcolor": "#31454e"
-    },
-    {
-      "id": 5,
-      "type": "Note",
-      "pos": [
-        820,
-        665
-      ],
-      "size": [
-        700,
-        180
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [],
-      "properties": {},
-      "widgets_values": [
-        "Load the blue teapot or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse <Picture 1> for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change."
-      ],
-      "title": "Editing with a reference",
-      "color": "#243640",
-      "bgcolor": "#31454e"
+        "live_preview": true,
+        "preview_interval": 1,
+        "preview_size": 512,
+        "preview_frames": 1,
+        "preview_fps": 12,
+        "preview_decoder": "Latent2RGB"
+      }
     }
   ],
   "links": [
     [
-      1,
-      1,
+      3,
+      3,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      7,
+      0,
+      10,
+      6,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      6,
+      9,
       0,
       2,
       0,
       "IMAGE"
     ],
     [
-      2,
-      3,
+      5,
+      8,
       0,
-      1,
-      1,
+      9,
+      0,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      7,
+      6,
+      0,
+      9,
+      2,
       "IMAGE"
+    ],
+    [
+      8,
+      10,
+      0,
+      8,
+      1,
+      "MIE_TELA_OPTIONS"
     ]
   ],
+  "floatingLinks": null,
   "groups": [],
+  "definitions": null,
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.85,
+      "scale": 0.63,
       "offset": [
-        62,
-        92
+        90,
+        100
       ]
-    },
-    "frontendVersion": "1.61.13"
+    }
   },
   "version": 0.4
 }

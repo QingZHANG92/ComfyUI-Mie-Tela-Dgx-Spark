@@ -14,12 +14,56 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_incompatible_native_preview_keeps_tela_error_and_suggests_decoder(self):
+        detail = b"preview: taeh3.safetensors is not a valid TAEH3 checkpoint"
+        message = latent_worker.native_error(detail)
+        for hint in ("taeh3_decoder_int8.safetensors", "Latent2RGB", detail.decode()):
+            self.assertIn(hint, message)
+
     def test_split_window_error_points_to_comfy_controls(self):
         detail = b"latent-upscaler: split mode (:<S1>+<S2>) cannot run with context windowing"
         message = latent_worker.native_error(detail)
         for hint in ("M+N", "Window Frames", "denoise", "upscale_only", detail.decode()):
             self.assertIn(hint, message)
         self.assertEqual(latent_worker.native_error(b"other failure"), "other failure")
+
+    def test_image_preview_accepts_zero_fps_and_saves_only_the_final_rgb(self):
+        from PIL import Image
+
+        worker = latent_worker
+        session = Mock()
+        lib = Mock()
+        session.load.return_value = lib, 5, worker.InputsV5
+        lib.h3_progress_event_bytes.return_value = worker.c.sizeof(worker.ProgressEvent)
+        spec = worker.OutputSpec(fps=0, family=b"h3", latent_c=24)
+        rgb = np.full((32, 64, 3), (16, 32, 64), dtype=np.uint8)
+        result = worker.Outputs(frames=rgb.ctypes.data_as(worker.RGB), frame_count=1, width=64, height=32)
+
+        def copy_to(ptr, obj):
+            worker.c.memmove(ptr, worker.c.byref(obj), worker.c.sizeof(obj))
+            return 0
+
+        lib.h3_get_output_spec.side_effect = lambda engine, ptr: copy_to(ptr, spec)
+        lib.h3_render.side_effect = lambda engine, inputs, ptr: copy_to(ptr, result)
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "LivePreview"):
+            output = pathlib.Path(d) / "image.png"
+            job = dict(library="tela.dll", prompt="portrait", seed=42, references=[],
+                       width=64, height=32, frames=1, image_options=["image-vae=2d", "audio=none"],
+                       vram_budget="8gb", progress_file=str(output.with_suffix(".json")),
+                       live_preview={"frames": 1, "native_path": "tiny.safetensors"})
+            worker.render(job, output, session)
+            session.configure.assert_called_once_with(["image-vae=2d", "audio=none", "preview=tiny.safetensors:fps=24"])
+            self.assertEqual(lib.h3_set_progress.call_count, 2)
+            with Image.open(output) as image:
+                np.testing.assert_array_equal(np.asarray(image), rgb)
+            spec.fps = 24
+            with self.assertRaisesRegex(RuntimeError, "output spec"):
+                worker.render(job, output, session)
+            lib.h3_render.assert_called_once()
+            spec.fps = 0
+            result.frame_count = 2
+            with self.assertRaisesRegex(RuntimeError, "one H3 image"):
+                worker.render(job, output, session)
 
     def test_progress_keeps_last_good_file_when_windows_denies_replace(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -83,9 +127,11 @@ class TelaLatentTest(unittest.TestCase):
             self.assertTrue(np.all(sound == 1))
             with self.assertRaisesRegex(RuntimeError, "invalid audio"):
                 latent_worker.copy_audio_latent(reader, None, 64)
-            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 93))
+            with self.assertRaisesRegex(RuntimeError, "invalid audio"):
+                latent_worker.generated_audio_latent(lib, None, 93)
             buf.fill(np.nan)
-            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 65))
+            with self.assertRaisesRegex(RuntimeError, "non-finite"):
+                latent_worker.generated_audio_latent(lib, None, 65)
             buf.fill(1)
             self.assertTrue(np.array_equal(latent_worker.generated_audio_latent(lib, None, 65), buf))
         self.assertIsNone(latent_worker.generated_audio_latent(object(), None, 65))
@@ -307,6 +353,11 @@ class TelaLatentTest(unittest.TestCase):
             self.assertIn(f"latent-upscaler=F:/模型/up.safetensors:x2:{suffix}", options)
             self.assertEqual(f"knots={knots}" in options, mode == "denoise")
 
+        for steps in (1, 2):
+            spec = dict(path="refvsr", mode="refvsr", scale=2., denoise=.5, steps=steps)
+            options = latent_worker.generation_options(dict(job, knots="1,.8,0", native_upscale=spec), 5)
+            self.assertIn(f"latent-upscaler=refvsr:x2:denoise=0.5:steps={steps}", options)
+            self.assertIn("knots=1,.8,0", options)
         for mode, suffix in (("4+2", ":4+2"), ("upscale_only", "")):
             spec = dict(path="lms", mode=mode, scale=2.)
             options = latent_worker.generation_options(dict(job, knots=latent_worker.PIKA_KNOTS,
@@ -431,6 +482,49 @@ class TelaLatentTest(unittest.TestCase):
             latent_worker.generation_options(manual, 2)
         single = latent_worker.generation_options(dict(manual, force_single_pass=True), 2)
         self.assertEqual([item for item in single if item.startswith("window-")], ["window-frames=243"])
+
+    def test_native_progress_combines_four_plus_two_steps_and_reserves_decode(self):
+        library = Mock(spec=["tela_get_progress_pass"])
+        bands = iter([(0, 2, 0., 2 / 3), (1, 2, 2 / 3, 1.)])
+
+        def read(engine, index, count, start, end):
+            self.assertEqual(engine, 123)
+            index._obj.value, count._obj.value, start._obj.value, end._obj.value = next(bands)
+            return 0
+
+        library.tela_get_progress_pass.side_effect = read
+        progress = latent_worker.RenderProgress(6, pathlib.Path("unused.log"), abi=5,
+                                                read_pass=latent_worker.progress_pass_reader(library, 123))
+        events = [(0, 0, 0), (2, 0, 4), (4, 3, 4), (2, 0, 2), (4, 0, 2), (4, 1, 2),
+                  (5, 0, 2), (6, 0, 2), (7, 0, 2)]
+        pairs = [progress.update(*event, 0, 50) for event in events]
+        self.assertEqual(pairs, [(value, 62) for value in (0, 1, 41, 41, 51, 61, 61, 62, 62)])
+        self.assertEqual(library.tela_get_progress_pass.call_count, 2)
+
+    def test_progress_follows_native_weights_even_when_the_second_pass_is_longer(self):
+        read = Mock(side_effect=[(0., .4), (.4, 1.)])
+        progress = latent_worker.RenderProgress(4, pathlib.Path("unused.log"), abi=5, read_pass=read)
+        self.assertEqual(progress.update(2, 0, 1, 0, 50), (1, 42))
+        self.assertEqual(progress.update(4, 0, 1, 0, 50), (17, 42))
+        self.assertEqual(progress.update(2, 0, 3, 0, 50), (17, 42))
+        self.assertEqual(progress.update(3, 0, 3, 25, 50), (21, 42))
+        self.assertEqual(progress.update(3, 0, 3, 10, 50), (21, 42))
+
+    def test_progress_uses_legacy_path_without_a_valid_multi_pass_band(self):
+        self.assertIsNone(latent_worker.progress_pass_reader(object(), 123))
+        library = Mock(spec=["tela_get_progress_pass"])
+        read = latent_worker.progress_pass_reader(library, 123)
+        library.tela_get_progress_pass.return_value = -1
+        self.assertIsNone(read())
+
+        def native(engine, index, count, start, end):
+            index._obj.value, count._obj.value, start._obj.value, end._obj.value = band
+            return 0
+
+        library.tela_get_progress_pass.side_effect = native
+        for band in [(0, 1, 0., 1.), (2, 2, 0., 1.), (1, 2, .7, .5), (0, 2, 0., float("nan"))]:
+            progress = latent_worker.RenderProgress(6, pathlib.Path("unused.log"), abi=5, read_pass=read)
+            self.assertEqual(progress.update(2, 0, 4, 0, 50), (1, 42), band)
 
     def test_pin_progress_ignores_local_blocks_and_keeps_global_total_until_end(self):
         with tempfile.TemporaryDirectory() as directory:

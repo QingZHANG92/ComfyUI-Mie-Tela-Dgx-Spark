@@ -1,4 +1,5 @@
 /.github/
+/AGENTS.md
 /tests/
 /.runtime/
 /mie-tela-latent-*/

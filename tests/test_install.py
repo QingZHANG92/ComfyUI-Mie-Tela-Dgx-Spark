@@ -80,10 +80,17 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertFalse(install.runtime_features("0.5.99", 5))
         self.assertFalse(install.runtime_features("0.5.21", 4))
         self.assertEqual(install.runtime_features("v0.5.21", 5),
-                         {"unified_library", "resident", "native_replay", "replay_audio", "native_upscale", "ram_budget"})
+                         {"unified_library", "resident", "native_replay", "replay_audio", "native_upscale", "ram_budget", "gpu_limit"})
         self.assertFalse(install.runtime_features("0.5.20", 4))
         self.assertIn("window_audio", install.runtime_features("0.5.19", 5))
         self.assertIn("native_upscale", install.runtime_features("0.5.20", 5))
+        previous = install.runtime_features("0.5.22", 5)
+        self.assertNotIn("spectral", previous)
+        self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})
+        self.assertEqual(install.runtime_features("0.5.25", 5),
+                         install.runtime_features("0.5.24", 5) | {"strict_fastpath", "hf_cache"})
+        self.assertEqual(install.runtime_features("0.5.26", 5), install.runtime_features("0.5.25", 5) | {"progress_pass"})
+        self.assertFalse(install.runtime_features("0.5.26", 4))
         self.assertIsNone(install.cuda_build_error("cu128", None))
         self.assertIsNone(install.cuda_build_error("cu128", 12000))
         self.assertIn("CUDA 12", install.cuda_build_error("cu128", 11080))
@@ -156,12 +163,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "win32"), patch("platform.machine", return_value="AMD64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.21", 5, "tela-windows-x86_64.zip"))
+                         ("v0.5.26", 5, "tela-windows-x86_64.zip"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.21", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.21", 5, "tela-windows-x86_64-cu134.zip"))
+                         ("v0.5.26", 5, "tela-windows-x86_64-cu134.zip"))
 
     def test_unified_library_layout_does_not_weaken_legacy_checks(self):
         for platform, old, new in (("linux", "lib/libh3.so", "lib/libtela.so"),
@@ -169,10 +176,11 @@ class RuntimeInstallTest(unittest.TestCase):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform), patch("platform.machine", return_value="AMD64"):
                 bundled = install.load_runtime_release(pathlib.Path(install.__file__).parent)
                 for release in install.approved_runtime_releases(bundled):
-                    if release["version"] not in ("v0.5.19", "v0.5.20", "v0.5.21"):
+                    version = tuple(map(int, release["version"][1:].split(".")))
+                    if version < (0, 5, 19):
                         continue
                     files = install.required_runtime_files(release)
-                    if release["version"] in ("v0.5.20", "v0.5.21"):
+                    if version >= (0, 5, 20):
                         self.assertIn(new, files)
                         self.assertNotIn(old, files)
                         self.assertEqual(install.runtime_library_path(release), new)
@@ -217,16 +225,99 @@ class RuntimeInstallTest(unittest.TestCase):
                 self.assertEqual(install.rollback_runtime(root), old)
                 self.assertEqual(install.rollback_runtime(root), new)
 
+    def test_catalog_has_distinct_runtime_paths_and_keys(self):
+        for platform in ("linux", "win32"):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                root = pathlib.Path(install.__file__).parent
+                releases = install.approved_runtime_releases(install.runtime_catalog(root))
+                paths = {install.runtime_directory(root, r) for r in releases}
+                self.assertEqual(len(paths), len(releases))
+                self.assertEqual(len({install.runtime_key(r) for r in releases}), len(releases))
+                for release in releases:
+                    self.assertIn(release["version"], install.runtime_directory(root, release).name)
+
+    def test_catalog_rejects_directory_collision(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "platform", "linux"):
+            root = pathlib.Path(tmp)
+            releases = [{"version": version, "directory": "same"} for version in ("v0.5.22", "v0.5.20")]
+            (root / "runtime_release.json").write_text(json.dumps({"linux": releases}))
+            with self.assertRaisesRegex(RuntimeError, "duplicate"):
+                install.runtime_catalog(root)
+
+    def test_linux_0194_recovery_and_switching(self):
+        cli, lib = b"test-0.5.22", b"test-library"
+        signature = (len(cli), hashlib.sha256(cli).hexdigest(), hashlib.sha256(lib).hexdigest())
+        with (patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"),
+              patch.dict(install.os.environ, {"TELA_EXECUTABLE": "", "TELA_HOME": ""}),
+              patch.object(install, "_LINUX_0522_FILES", dict.fromkeys(("cu128", "cu134"), signature))):
+            for build in ("cu128", "cu134"):
+                for case in ("record", "offline", "duplicate", "external", "conflict", "old", "wrong_lib",
+                             "unreadable", "stale_selection"):
+                    with self.subTest(build=build, case=case), tempfile.TemporaryDirectory() as tmp:
+                        root = pathlib.Path(tmp).resolve()
+                        shutil.copy(pathlib.Path(install.__file__).with_name("runtime_release.json"), root)
+                        catalog = install.load_runtime_release(root)
+                        versions = {r["version"]: r for r in install.approved_runtime_releases(catalog)
+                                    if install.runtime_build(r) == build}
+                        old, new = versions["v0.5.20"], versions["v0.5.22"]
+                        rt = root / ".runtime"
+                        src, dst = (install.runtime_directory(rt, r) for r in (old, new))
+                        for name in install.required_runtime_files(old):
+                            (src / name).parent.mkdir(parents=True, exist_ok=True)
+                            (src / name).touch()
+                        (src / "bin/tela").write_bytes(b"test-0.5.20" if case == "old" else cli)
+                        (src / "lib/libtela.so").write_bytes(b"other" if case == "wrong_lib" else lib)
+                        if case == "record":
+                            data = dict(new, directory=src.name)
+                            (src / install.INSTALLED_RELEASE).write_text(json.dumps(data))
+                            install.activate_runtime(rt, install.runtime_key(new))
+                        if case == "duplicate":
+                            shutil.copytree(src, dst)
+                        if case == "external":
+                            (rt / install.MANUAL_RUNTIME).write_text("{}")
+                        if case == "conflict":
+                            (src / install.INSTALLED_RELEASE).write_text(json.dumps(old))
+                        if case == "unreadable":
+                            with patch.object(install, "_matches_linux_0522", side_effect=PermissionError("denied")):
+                                install.repair_linux_layout(root, catalog)
+                                self.assertEqual(install.installed_runtimes(rt, catalog), {})
+                                self.assertTrue(src.is_dir())
+                                self.assertFalse(dst.exists())
+                            continue
+                        if case == "stale_selection":
+                            install.activate_runtime(rt, install.runtime_key(old), install.runtime_key(new))
+                        for _ in range(2):
+                            install.repair_linux_layout(root, catalog)
+                        if case in ("old", "wrong_lib"):
+                            self.assertTrue(src.is_dir())
+                            self.assertFalse(dst.exists())
+                            self.assertEqual(list(install.installed_runtimes(rt, catalog)), [install.runtime_key(old)])
+                            continue
+                        if case == "stale_selection":
+                            self.assertEqual(install.runtime_selection(rt)["active"], install.runtime_key(new))
+                        moved = case in ("record", "offline", "stale_selection")
+                        self.assertEqual(src.exists(), not moved)
+                        path = dst if moved or case == "duplicate" else src
+                        self.assertEqual((path / "bin/tela").read_bytes(), cli)
+                        installed = install.installed_runtimes(rt, catalog)
+                        self.assertEqual(list(installed), [install.runtime_key(new)])
+                        self.assertEqual(install.managed_runtime(rt, catalog)[0], path)
+                        with self.assertRaisesRegex(RuntimeError, "No previous"):
+                            install.rollback_runtime(root)
+                        if not moved:
+                            with self.assertRaisesRegex(RuntimeError, "Cannot install"):
+                                install.install_runtime(rt, old)
+
     def test_linux_uses_its_approved_archives(self):
         with patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.21", 5, "tela-linux-x86_64.tar.gz"))
+                         ("v0.5.26", 5, "tela-linux-x86_64.tar.gz"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.21", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.21", 5, "tela-linux-x86_64-cu134.tar.gz"))
+                         ("v0.5.26", 5, "tela-linux-x86_64-cu134.tar.gz"))
         self.assertNotEqual(release["directory"], alternative["directory"])
 
     def test_update_fetches_only_the_approved_archive_url(self):
@@ -575,6 +666,73 @@ class RuntimeInstallTest(unittest.TestCase):
             self.assertTrue(install.is_complete(destination))
             self.assertTrue(manual.is_file())
             self.assertIn(str(manual), stderr.getvalue())
+
+    def test_windows_copy_fallback_installs_the_entire_verified_runtime(self):
+        data = self.bundle("nested/extra.txt")
+        release = self.release(data)
+        denied = PermissionError("locked")
+        denied.winerror = 32
+        with tempfile.TemporaryDirectory() as folder, patch.object(install, "sleep"), \
+             patch.object(pathlib.Path, "rename", side_effect=denied):
+            root = pathlib.Path(folder)
+            file = root / release["name"]
+            file.write_bytes(data)
+            events = []
+            target = install.install_runtime(root / ".runtime", release, offline_archive=file,
+                                             verify=lambda *_: 2, on_progress=events.append)
+            self.assertTrue(install.is_complete(target))
+            self.assertEqual((target / "nested/extra.txt").read_bytes(), b"outside")
+            self.assertTrue((target / install.INSTALLED_RELEASE).is_file())
+            self.assertFalse((target / install.COPY_PENDING).exists())
+            self.assertIn("publish_copy", [e["phase"] for e in events])
+            self.assertFalse(file.exists())
+
+    def test_copy_failure_keeps_active_selection_and_offline_package(self):
+        data = self.bundle()
+        release = self.release(data)
+        denied = PermissionError("denied")
+        denied.winerror = 5
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            runtime = root / ".runtime"
+            install.activate_runtime(runtime, "v0.4.7", "v0.4.6")
+            old = install.runtime_selection(runtime)
+            file = root / release["name"]
+            file.write_bytes(data)
+            target = install.runtime_directory(runtime, release)
+            real_hash = install.archive_sha256
+
+            def corrupt(path):
+                if path.is_relative_to(target):
+                    self.assertFalse(install.is_complete(target, (path.relative_to(target),)))
+                    return "bad"
+                return real_hash(path)
+
+            with (patch.object(install, "load_runtime_release", return_value=release),
+                  patch.object(install, "detect_cuda_driver_version", return_value=None),
+                  patch.object(pathlib.Path, "rename", side_effect=denied),
+                  patch.object(install, "sleep"), patch.object(install, "archive_sha256", side_effect=corrupt),
+                  self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch after copying")):
+                install.update_runtime(root, verify=lambda *_: 2)
+            self.assertEqual(old, install.runtime_selection(runtime))
+            self.assertFalse(target.exists())
+            self.assertEqual(file.read_bytes(), data)
+
+    def test_copy_never_merges_with_existing_directory_or_retries_unrelated_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stage = pathlib.Path(folder) / "stage"
+            stage.mkdir()
+            target = stage.with_name("target")
+            target.mkdir()
+            existing = target / "local.txt"
+            existing.write_bytes(b"custom")
+            with self.assertRaises(FileExistsError):
+                install.copy_verified_directory(stage, target)
+            self.assertEqual(existing.read_bytes(), b"custom")
+            with patch.object(pathlib.Path, "rename", side_effect=OSError("other")) as move, \
+                 self.assertRaisesRegex(OSError, "other"):
+                install.publish_directory(stage, target.with_name("other"))
+            move.assert_called_once()
 
     def test_install_retries_temporary_windows_directory_lock(self):
         data = self.bundle()

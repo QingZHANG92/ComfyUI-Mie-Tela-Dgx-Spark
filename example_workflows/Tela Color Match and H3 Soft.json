@@ -397,14 +397,14 @@
     },
     {
       "id": 7,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         100,
         707
       ],
       "size": [
-        935,
-        207
+        1930,
+        330
       ],
       "flags": {},
       "order": 6,
@@ -413,35 +413,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选取一段视频，使用原帧率与音轨。已有生成流程可把这两个绿色节点接到统一解码后、合成视频前。\n\nColor Match 以每个镜头的前 12 帧为参考，平滑半径 12 帧。可接单张参考图统一色调。画面转场时会尝试重置，刻意变光时请减小 strength。设为 0 可关闭。\n\nH3 Soft 减轻过锐纹理和过亮高光。detail_softening 和 tone_strength 可独立调节，两个都设为 0 可关闭。长视频会占用较多内存。"
+        "**中文**　选择视频，保留原帧率和音轨。在生成工作流中，将这两个节点接在统一解码之后、合成视频之前。\n\n**Color Match** 默认参考每个镜头的前 12 帧，平滑半径为 12 帧，可接单张参考图统一色调。转场时尝试重置。刻意变光时调低 strength，设为 0 可关闭。\n\n**H3 Soft** 柔化过锐的纹理和过亮的高光。detail_softening 和 tone_strength 可独立调整，都设为 0 可关闭。长视频需要更多内存。\n\n**English**　Select a video to keep its frame rate and audio. In a generation workflow, place both nodes after decoding and before Create Video.\n\n**Color Match** uses the first 12 frames of each shot and a 12-frame smoothing radius. Connect a still for a fixed target. It attempts to reset at cuts. Lower strength for intentional lighting changes or set it to 0 to bypass.\n\n**H3 Soft** softens sharp textures and highlights. Adjust detail_softening and tone_strength separately or set both to 0 to bypass. Long videos need more RAM."
       ],
-      "title": "使用说明  ·  先匹配，再柔化",
-      "color": "#243640",
-      "bgcolor": "#31454e"
-    },
-    {
-      "id": 8,
-      "type": "Note",
-      "pos": [
-        1095,
-        707
-      ],
-      "size": [
-        935,
-        207
-      ],
-      "flags": {},
-      "order": 7,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [],
-      "properties": {},
-      "widgets_values": [
-        "Choose a video. Audio and FPS bypass both filters. In a sampler workflow, insert the green nodes after decoding the full timeline and before Create Video.\n\nColor Match uses 12 opening frames per shot and a 12-frame smoothing radius. Connect a still for a fixed target. Reduce strength for intentional lighting changes or set it to 0 to bypass.\n\nH3 Soft reduces harsh detail and rolls off highlights. Set detail_softening and tone_strength independently or zero both to bypass. Long clips need more RAM."
-      ],
-      "title": "Quick start  ·  Match first, then soften",
-      "color": "#243640",
-      "bgcolor": "#31454e"
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35"
     }
   ],
   "links": [

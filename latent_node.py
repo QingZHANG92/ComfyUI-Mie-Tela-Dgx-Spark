@@ -14,10 +14,10 @@ from comfy_api.latest import io
 from .backend import (
     H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
     manual_runtime_identity, prepare_vram_for_subprocess, reference_frame_indices, run_output_process, runtime_root, tela_subprocess_env,
-    temporary_inputs, validate_guide_frames, validate_reference_inputs,
+    spectral_wire_options, temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_worker import PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
+from .latent_worker import NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .lora_modes import lora_arguments
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -87,19 +87,63 @@ def video_at_h3_fps(components):
     return resampled
 
 
+def prepare_live_preview(executable, preview_file, preview_settings):
+    """Share decoder setup and preview transport between H3 video and still renders."""
+    preview = None
+    preview_media = None
+    settings = {**PREVIEW_DEFAULTS, **(preview_settings or {})}
+    if preview_file is not None and settings["decoder"] == NATIVE_TAEH3:
+        stat = executable.stat()
+        identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+        if "native_preview" not in runtime_features(*identity):
+            raise ValueError("TAEH3 Native needs the Tela 0.5.22 preview interface.")
+        path = next((p for name in ("taeh3_decoder_int8.safetensors", TAEH3_NAME)
+                     if (p := folder_paths.get_full_path("vae_approx", name))), None)
+        if not path:
+            raise FileNotFoundError("TAEH3 Native needs taeh3_decoder_int8.safetensors or "
+                                    "taeh3.safetensors in models/vae_approx.")
+        settings["native_path"] = Path(path).as_posix()
+    if preview_file is not None:
+        try:
+            from comfy.latent_formats import MiniMaxH3Video
+
+            tiny_path = None
+            if settings["decoder"] == TAEH3_NAME:
+                tiny_path = folder_paths.get_full_path("vae_approx", TAEH3_NAME)
+                if tiny_path is None:
+                    logger.warning("Tela preview could not find %s in vae_approx; using Latent2RGB.", TAEH3_NAME)
+            if tiny_path or settings["frames"] > 1:
+                preview_media = PreviewMedia(settings, tiny_path)
+                if preview_media.sender is None:
+                    settings["frames"] = 1
+            preview = {
+                **settings,
+                "path": str(preview_file), "factors": MiniMaxH3Video.latent_rgb_factors,
+                "bias": MiniMaxH3Video.latent_rgb_factors_bias,
+                "tiny_vae": bool(tiny_path and preview_media.sender),
+            }
+        except (ImportError, AttributeError):
+            logger.warning("The MiniMax H3 color transform is unavailable. Rendering without live preview.")
+            preview_file = None
+    return settings, preview, preview_media
+
+
 def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
-                    residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None):
+                    residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
+                    cfg=1.0, negative_prompt="", include_guide_audio=True):
     executable = find_executable()
+    progress_pass = False
     if native_upscale:
         stat = executable.stat()
-        version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-        if "native_upscale" not in runtime_features(version, abi):
-            raise ValueError(f"Native upscale requires Tela v0.5.20 or v0.5.21. {UPGRADE_TELA_HINT}")
+        features = runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size))
+        if "native_upscale" not in features:
+            raise ValueError(f"Native upscale requires Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
+        progress_pass = "progress_pass" in features
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():
@@ -112,6 +156,10 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             for index, image in enumerate(images, start=1)
         ]
         media = {}
+        if cfg != 1.0:
+            media["cfg"] = cfg
+        if negative_prompt:
+            media["negative_prompt"] = negative_prompt
         guide_audio = None
         if reference_video is not None:
             components = reference_video.get_components()
@@ -119,7 +167,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             rgb = (video_at_h3_fps(components)[..., :3].detach().cpu().clamp(0, 1) * 255).byte()
             np.save(guide, rgb.numpy(), allow_pickle=False)
             media.update(guide=str(guide), guide_fps=H3_FPS)
-            guide_audio = components.audio
+            if include_guide_audio:
+                guide_audio = components.audio
         for key, audio in (("guide_sound", guide_audio), ("sound", reference_audio)):
             if audio is not None:
                 sound = work / f"{key}.npy"
@@ -138,30 +187,11 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         output = output_dir / "tela.npz"
         progress_file = output_dir / "progress.json"
         preview_file = work / "preview.json" if live_preview else None
-        preview_media = None
-        settings = {**PREVIEW_DEFAULTS, **(preview_settings or {})}
-        if preview_file is not None:
-            try:
-                from comfy.latent_formats import MiniMaxH3Video
-
-                tiny_path = None
-                if settings["decoder"] == TAEH3_NAME:
-                    tiny_path = folder_paths.get_full_path("vae_approx", TAEH3_NAME)
-                    if tiny_path is None:
-                        logger.warning("Tela preview could not find %s in vae_approx; using Latent2RGB.", TAEH3_NAME)
-                if tiny_path or settings["frames"] > 1:
-                    preview_media = PreviewMedia(settings, tiny_path)
-                    if preview_media.sender is None:
-                        settings["frames"] = 1
-                media["live_preview"] = {
-                    **settings,
-                    "path": str(preview_file), "factors": MiniMaxH3Video.latent_rgb_factors,
-                    "bias": MiniMaxH3Video.latent_rgb_factors_bias,
-                    "tiny_vae": bool(tiny_path and preview_media.sender),
-                }
-            except (ImportError, AttributeError):
-                logger.warning("The MiniMax H3 color transform is unavailable. Rendering without live preview.")
-                preview_file = None
+        settings, preview_config, preview_media = prepare_live_preview(executable, preview_file, preview_settings)
+        if preview_config:
+            media["live_preview"] = preview_config
+        else:
+            preview_file = None
         config = work / "render.json"
         # Tela uses these paths both in its filesystem API and as FFmpeg arguments.
         first_frame = save_reference(first, work / "first.png")
@@ -182,16 +212,18 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             "references": [str(path) for path in references],
             "prompt": prompt, "width": width, "height": height, "frames": frames,
             "seed": seed, "vram_budget": vram_budget, "preview": preview,
-            "host_options": host_options or {},
+            "host_options": spectral_wire_options(host_options, executable),
             "vae_tileshare": vae_tileshare,
             "force_single_pass": force_single_pass,
             "window_settings": window_settings,
             "native_upscale": native_upscale,
+            "progress_pass": progress_pass,
             # Forced tracks and partial locks can splice PCM after latent decoding.
             "return_audio_steps": h3_audio_steps(frames) if return_audio_latent and audio_mode == "generate" else 0,
             "strict_runtime_options": strict_runtime_options,
             "pins": list(pins),
-            "refmods": [str(path) for path in refmods],
+            "refmods": [str(item) if isinstance(item, (str, Path)) else item.argument(work, i)
+                        for i, item in enumerate(refmods)],
             "spark": spark,
             "progress_file": str(progress_file),
             **media,
@@ -199,9 +231,6 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         worker = Path(__file__).resolve().with_name("latent_worker.py")
         try:
             description = "a native H3 latent with Force Single Pass enabled" if force_single_pass else "a native H3 latent"
-            if (sampler == "res_multistep" and reference_video is not None and not force_single_pass
-                    and (window_settings or {}).get("window_blend", "auto") == "auto"):
-                description += " (res_multistep needs single-pass or pin windowing; guided auto windowing can choose average)"
             progress = dict(progress_file=progress_file, preview_file=preview_file,
                             on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
                             on_media=preview_media.show if preview_media else None)

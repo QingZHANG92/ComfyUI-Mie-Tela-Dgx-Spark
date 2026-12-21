@@ -1256,8 +1256,8 @@
     },
     {
       "id": 15,
-      "type": "Note",
-      "title": "How to run · 使用说明",
+      "type": "MarkdownNote",
+      "title": "模型与提示词 / Models and Prompts",
       "pos": [
         40,
         971
@@ -1273,15 +1273,15 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择本机 FL2VA、文本编码器、视频和音频 VAE、8 步 LoRA。解码用 FP16 视频 VAE。修改 A、B 两段提示词后运行。无需输入素材。\n\nSelect local H3 weights and the 8-step LoRA. Use the FP16 video VAE for decoding. Edit prompts A and B, then queue once. No footage required."
+        "**中文**　选择本机 FL2VA、文本编码器、视频和音频 VAE、8 步 LoRA。解码用 FP16 视频 VAE。修改 A、B 两段提示词后运行。无需输入素材。\n\n**English**　Select local H3 weights and the 8-step LoRA. Use the FP16 video VAE for decoding. Edit prompts A and B, then queue once. No footage required."
       ],
       "color": "#34445a",
       "bgcolor": "#202d3c"
     },
     {
       "id": 16,
-      "type": "Note",
-      "title": "Visual history · 画面续接",
+      "type": "MarkdownNote",
+      "title": "画面续接 / Visual History",
       "pos": [
         590,
         971
@@ -1297,22 +1297,22 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "A.av_latent → B.previous。左侧整数控制继承和裁切，可选 5、22、39…（5 + 17k）。总长 124 + 124 − 22 = 226 帧。\n\nOne value controls history and trim. Keep both samplers on empty latent. Change continuation_mode on B only."
+        "**中文**　A 的 av_latent 接 B 的 previous，两段均用 empty latent。左侧整数同时控制继承和裁切，可选 5、22、39… 默认共 124 + 124 − 22 = 226 帧。\n\n**English**　Connect A’s av_latent to B’s previous. Use empty latent for both. One value (5, 22, 39…) sets history and trim. The default gives 124 + 124 − 22 = 226 frames."
       ],
       "color": "#34445a",
       "bgcolor": "#202d3c"
     },
     {
       "id": 17,
-      "type": "Note",
-      "title": "B · continuation_mode / 续接方式",
+      "type": "MarkdownNote",
+      "title": "B 段续接方式 / Continuation Mode for B",
       "pos": [
         2090,
         830
       ],
       "size": [
         895,
-        198
+        222
       ],
       "flags": {},
       "mode": 0,
@@ -1321,7 +1321,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "video_only  只续画面，自动选择渲染方式。audio_video  音画续接。audio_only  只续声音。\n建议重叠 39 帧。B 接 A 的 AV，不接 Keep Audio。v0.5.20 普通音画续接只渲染一次。动态遮罩或不同的续接模型仍先生成音轨。\n\nvideo_only generates fresh audio in one render when supported. For picture and sound, use audio_video with a 39-frame overlap. Connect A’s AV and disconnect Keep Audio. Standard joint continuation takes one render on v0.5.20. Dynamic masks and separate replay models need a soundtrack first."
+        "**中文**　video_only  只续画面，自动选择渲染方式。audio_video  音画续接。audio_only  只续声音。  \n建议重叠 39 帧。B 接 A 的 AV，不接 Keep Audio。v0.5.20 普通音画续接只渲染一次。动态遮罩或不同的续接模型仍先生成音轨。\n\n**English**　Use video_only for motion with fresh audio, audio_only for sound only or audio_video for both. Try 39 frames of overlap. Connect A’s AV to B and leave Keep Audio disconnected. Standard joint continuation takes one render on v0.5.20. Dynamic masks and separate replay models need a soundtrack first."
       ],
       "color": "#34445a",
       "bgcolor": "#202d3c"
@@ -1486,7 +1486,7 @@
     },
     {
       "id": 21,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         510
@@ -1501,11 +1501,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n重叠帧数须小于每段帧数。\n\nChoose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nKeep overlap shorter than each segment."
+        "**中文**　选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。  \n重叠帧数须小于每段帧数。\n\n**English**　Choose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).  \nKeep overlap shorter than each segment."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 20
     }
   ],

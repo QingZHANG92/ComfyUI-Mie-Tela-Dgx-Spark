@@ -72,23 +72,24 @@ def install_comfy_stubs():
     server.PromptServer = types.SimpleNamespace(instance=None)
     sys.modules.setdefault("server", server)
 
-    if "safetensors" not in sys.modules:
-        safetensors = types.ModuleType("safetensors")
-        safetensors_torch = types.ModuleType("safetensors.torch")
-        safetensors_torch.load_file = lambda path: {}
-        safetensors_torch.save_file = lambda data, path: None
-        safetensors.torch = safetensors_torch
-        sys.modules["safetensors"] = safetensors
-        sys.modules["safetensors.torch"] = safetensors_torch
+    class _Input(dict):
+        @property
+        def id(self):
+            return self["id"]
 
     class _Port:
         @classmethod
         def Input(cls, name, **kwargs):
-            return {"id": name, **kwargs}
+            return _Input(id=name, **kwargs)
 
         @classmethod
         def Output(cls, name="", **kwargs):
             return {"id": name, **kwargs}
+
+    class _DynamicCombo(_Port):
+        @staticmethod
+        def Option(name, inputs):
+            return {"name": name, "inputs": inputs}
 
     class _Autogrow(_Port):
         @staticmethod
@@ -131,11 +132,14 @@ def install_comfy_stubs():
         NodeOutput=NodeOutput,
         Custom=lambda name: _Port,
         Combo=_Port,
+        DynamicCombo=_DynamicCombo,
+        NumberDisplay=types.SimpleNamespace(slider="slider"),
         Float=_Port,
         Int=_Port,
         String=_Port,
         Boolean=_Port,
         Image=_Port,
+        Mask=_Port,
         Video=_Port,
         Audio=_Port,
         Latent=_Port,

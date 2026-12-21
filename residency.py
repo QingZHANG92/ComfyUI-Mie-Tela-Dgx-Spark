@@ -345,6 +345,8 @@ def try_resident_task(executable, library, config, output, model_management, des
 
     worker_script = str(Path(__file__).with_name("latent_worker.py"))
     env = tela_subprocess_env(executable, library=library)
+    # A running worker cannot inherit newly installed media tools.
+    media_key = tuple((env or {}).get(k) for k in ("TELA_FFMPEG", "TELA_FFPROBE", "PATH"))
     check = model_management.throw_exception_if_processing_interrupted
     residency_policy = normalize_residency(residency_policy)
 
@@ -363,7 +365,7 @@ def try_resident_task(executable, library, config, output, model_management, des
             if resident is not None:
                 try:
                     resident.run([sys.executable, worker_script, "--worker"], config, output, check, description,
-                                 key=(library, library.stat().st_mtime_ns), env=env, prepare=prepare,
+                                 key=(library, library.stat().st_mtime_ns, media_key), env=env, prepare=prepare,
                                  release=residency_policy == RELEASE_AFTER_RUN, progress_file=progress_file,
                                  preview_file=preview_file, on_progress=on_progress, on_media=on_media)
                 except WorkerUnavailable as error:

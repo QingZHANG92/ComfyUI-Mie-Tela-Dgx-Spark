@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from itertools import product
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import torch
 
@@ -96,6 +97,18 @@ class SegmentTest(unittest.TestCase):
         self.assertFalse({"plan", "scene_id", "asset_collection", "scene_references"} &
                          {p["id"] for p in schema.inputs})
 
+    def test_plato_key_follows_the_selected_continuation_model(self):
+        donor = dict(self.args["model"], plato_key="test.safetensors")
+        with patch.object(segment, "sample_h3", side_effect=self.fake) as run:
+            self.run_node(model=donor)
+            self.assertEqual(run.call_args.kwargs["plato_key"], "test.safetensors")
+            run.reset_mock()
+            self.run_node(previous=latent(7), history_frames=22, continuation_model=donor)
+            initial, replay = (call.kwargs for call in run.call_args_list)
+            self.assertNotIn("plato_key", initial)
+            self.assertEqual(replay["start_from"], "input latent")
+            self.assertEqual(replay["plato_key"], "test.safetensors")
+
     def test_cut_and_continuation(self):
         with patch.object(segment, "sample_h3", side_effect=self.fake) as sample:
             result = self.run_node()
@@ -181,6 +194,19 @@ class SegmentTest(unittest.TestCase):
         self.assertTrue(torch.all(picture[:, :, 7:] < 3))
         self.assertTrue(torch.all(sound == 3))
         self.assertTrue(torch.all(segment.split_latents(prior)[0] == 7))
+
+    def test_refmod_options_reach_both_segment_replay_paths(self):
+        entries = (object(),)
+        opts = {"refmod_entries": entries}
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "sample_h3", side_effect=self.fake) as render):
+            self.run_node(options=opts, start_from="input latent", samples=latent(2), original_audio=self.track)
+            self.run_node(options=opts, previous=latent(2), history_frames=22, continuation_mode="audio_video")
+        self.assertEqual(render.call_count, 2)
+        for call in render.call_args_list:
+            self.assertEqual(call.kwargs["start_from"], "input latent")
+            self.assertIs(call.kwargs["refmod_entries"], entries)
+        self.assertGreater(render.call_args.kwargs["audio_history_steps"], 0)
 
     def test_anchor_auto_replay_never_edits_the_original_samples(self):
         reference = latent(1)
@@ -293,10 +319,12 @@ class SegmentTest(unittest.TestCase):
               patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
             for mode in ("audio_video", "audio_only"):
                 sample.reset_mock()
-                result = self.run_node(previous=prior, history_frames=22, continuation_mode=mode)
+                result = self.run_node(previous=prior, history_frames=22, continuation_mode=mode,
+                                       options={"gpu_limit": "60%"})
                 sample.assert_called_once()
                 self.assertEqual(result[3], 1)
                 args = sample.call_args.kwargs
+                self.assertEqual(args["gpu_limit"], "60%")
                 self.assertEqual(args["audio_history_steps"], 37)
                 self.assertIsNone(args["preserved_audio"])
                 target = args["samples"]
@@ -368,6 +396,47 @@ class SegmentTest(unittest.TestCase):
                         self.assertEqual(refine.call_args.kwargs["audio_history_steps"], 37)
                         prefix = .125 if mode == "video_only" else 7
                         self.assertTrue(torch.all(refine.call_args.args[1][..., :37] == prefix))
+
+    def test_replay_numbers_guide_sound_before_multiple_standalone_voices(self):
+        # Use distinct objects to detect a missing track or a swap, including a socket gap.
+        voices = [audio() for _ in range(3)]
+        guide = SimpleNamespace(images=torch.zeros(5, 32, 64, 3), frame_rate=24, audio=None)
+        video = SimpleNamespace(get_components=lambda: guide)
+        decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
+
+        def replay(*args, **kwargs):
+            return {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+
+        conditioner = Mock()
+        conditioner.execute.return_value = SimpleNamespace(args=([], None))
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
+              patch.object(sampler, "require_h3", return_value=(conditioner,)),
+              patch.object(sampler.comfy.sd, "load_clip", create=True),
+              patch.object(sampler, "load_vae", return_value=decoder),
+              patch.object(sampler, "refine_latent", side_effect=replay)):
+            for mode, policy in product(("audio_only", "audio_video", "video_only"), (None, False, True)):
+                for soundtrack in (None, audio()):
+                    guide.audio = soundtrack
+                    for count, extras in enumerate(({}, {}, {"audio_1": voices[1]},
+                                                     {"audio_0": voices[1], "audio_1": voices[2]})):
+                        with self.subTest(mode=mode, policy=policy, soundtrack=guide.audio is not None, voices=count):
+                            refs = dict(reference_video=video, reference_audio=voices[0] if count else None,
+                                        additional_reference_audio=extras)
+                            if policy is not None:
+                                refs["include_guide_audio"] = policy
+                            result = self.run_node(previous=latent(7), history_frames=22,
+                                                   continuation_mode=mode, references=refs)
+                            self.assertEqual(result[3], 1)
+                            args = conditioner.execute.call_args.kwargs
+                            tracks = args["ref_video_audios"] or {}
+                            include = (count != 1) if policy is None else policy
+                            expected = guide.audio if include else None
+                            self.assertIs(tracks.get("ref_video_audio_0"), expected)
+                            clips = args["ref_audios"] or {}
+                            self.assertEqual(list(clips), [f"ref_audio_{i}" for i in range(count)])
+                            for i in range(count):
+                                self.assertIs(clips[f"ref_audio_{i}"], voices[i])
 
     def test_silent_history_uses_vae_and_the_h3_time_grid(self):
         def encode(vae, track):

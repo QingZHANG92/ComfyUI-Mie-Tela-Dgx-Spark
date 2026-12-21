@@ -32,6 +32,18 @@ function mountStatus(node) {
         <progress data-role="progress" aria-label="Runtime check progress" hidden></progress>
         <p data-role="phase" hidden></p>
         <p data-role="summary" hidden></p>
+        <div data-role="media" hidden>
+            <p data-role="mediaStatus"></p>
+            <div data-role="mediaActions" hidden>
+                <div class="tela-runtime-build-controls">
+                    <button type="button" data-role="mediaInstall">Install FFmpeg</button>
+                    <button type="button" data-role="mediaImport">Import FFmpeg…</button>
+                    <input type="file" data-role="mediaFile" hidden>
+                </div>
+                <p>Includes ffmpeg and ffprobe. Download on this server or import the
+                    <a data-role="mediaLink" target="_blank" rel="noopener noreferrer">original archive</a>.</p>
+            </div>
+        </div>
         <div data-role="preview" class="tela-change-preview" hidden>
             <p><b>Current version</b><span data-role="current"></span></p>
             <p><b>Target version</b><span data-role="target"></span></p>
@@ -79,6 +91,13 @@ function mountStatus(node) {
     panel.diagnostic = details;
     panel.install.addEventListener("click", () => checkRuntime(node, "update", panel.build.value));
     panel.archive.addEventListener("click", () => panel.file.click());
+    panel.mediaInstall.onclick = () => checkRuntime(node, "media_install");
+    panel.mediaImport.onclick = () => panel.mediaFile.click();
+    panel.mediaFile.onchange = () => {
+        const file = panel.mediaFile.files[0];
+        panel.mediaFile.value = "";
+        if (file) checkRuntime(node, "media_archive", null, file);
+    };
     panel.file.addEventListener("change", () => {
         const file = panel.file.files[0];
         panel.file.value = "";
@@ -91,6 +110,7 @@ function mountStatus(node) {
         serialize: false,
         hideOnZoom: false,
         getMinHeight: () => {
+            if (!panel.media.hidden) return 135 + panel.media.offsetHeight;
             if (!panel.preview.hidden) return Math.max(215, panel.preview.offsetHeight + 55);
             return panel.builds.hidden ? 125 : Math.max(215, panel.builds.offsetHeight + 55);
         },
@@ -109,6 +129,7 @@ function setState(node, state, title, details = "") {
     panel.progress.removeAttribute("value");
     panel.phase.textContent = state === "error" ? details : "";
     panel.summary.hidden = true;
+    panel.media.hidden = true;
     panel.details.textContent = details;
     panel.diagnostic.hidden = !details || state === "error";
     panel.diagnostic.open = false;
@@ -129,6 +150,28 @@ function showResult(node, result) {
         panel.summary.hidden = false;
         panel.summary.textContent = "No usable runtime found. Open Update Tela to choose an installation method.";
     }
+    const media = result.media;
+    if (media) {
+        panel.media.hidden = false;
+        const missing = Object.keys(media.errors);
+        if (result.runtime_ready && !media.ready) {
+            panel.card.dataset.state = "missing";
+            panel.title.textContent = "Tela ready · Media tools unavailable";
+        }
+        panel.mediaStatus.textContent = ["ffmpeg", "ffprobe"]
+            .map(tool => missing.includes(tool) ? "⚠ " + tool + " unavailable" : "✓ " + tool).join(" · ");
+        if (!media.ready) panel.mediaStatus.textContent +=
+            ". First/last frames and some media operations require both tools."
+            + (media.install_supported === false
+                ? " Automatic installation is available on Windows and Linux x86_64 only. Install ffmpeg and ffprobe manually on the ComfyUI server."
+                : media.package ? "" : " Check paths and permissions in Details.");
+        panel.mediaActions.hidden = !media.package;
+        if (media.package) {
+            panel.mediaFile.accept = media.package.name.endsWith(".zip") ? ".zip" : ".xz";
+            panel.mediaLink.href = media.package.url;
+            panel.mediaLink.title = media.package.name;
+        }
+    }
     if (node.telaRollbackButton) {
         node.telaRollbackButton.disabled = Boolean(result.external);
         if (!result.external) node.telaRollbackButton.tooltip = "";
@@ -140,7 +183,10 @@ function showResult(node, result) {
 }
 
 function previewChange(node, panel, event) {
-    panel.title.textContent = "Confirm runtime change";
+    panel.title.textContent = event.action.startsWith("media_") ? "Confirm FFmpeg installation" : "Confirm runtime change";
+    const mediaChange = event.action.startsWith("media_");
+    panel.current.parentElement.hidden = mediaChange;
+    panel.target.previousElementSibling.textContent = mediaChange ? "FFmpeg package" : "Target version";
     panel.phase.hidden = panel.progress.hidden = true;
     panel.current.textContent = event.current ?? "No usable version detected";
     panel.target.textContent = event.target;
@@ -149,11 +195,13 @@ function previewChange(node, panel, event) {
         rollback: "Restore",
         archive: "Import",
         pick: "Activate",
+        media_install: "Install",
+        media_archive: "Import",
     };
     panel.confirm.textContent = actions[event.action];
-    panel.prompt.textContent = event.current === event.target
+    panel.prompt.textContent = event.message || (event.current === event.target
         ? "This version and build are already active."
-        : "This changes sampling on this server. The request expires in 3 minutes.";
+        : "This changes sampling on this server. The request expires in 3 minutes.");
     panel.preview.hidden = panel.confirm.disabled = panel.cancel.disabled = false;
     const decide = async action => {
         panel.confirm.disabled = panel.cancel.disabled = true;
@@ -186,11 +234,15 @@ function showProgress(panel, event) {
         extract: "Extracting the verified runtime…",
         verify: "Checking the executable and H3 library…",
         rollback: "Restoring the previous Tela version…",
+        media_extract: "Extracting ffmpeg and ffprobe…",
+        media_verify: "Testing ffmpeg and ffprobe…",
+        publish_retry: "Windows blocked the folder move. Retrying…",
+        publish_copy: "Copying files and verifying SHA-256 checksums…",
     };
     panel.progress.removeAttribute("value");
     if (event.phase === "download" || (event.phase === "extract" && event.received != null)) {
         const mib = bytes => (bytes / (1024 * 1024)).toFixed(1);
-        const activity = event.phase === "download" ? "Downloading Tela… " : "Extracting Tela… ";
+        const activity = event.phase === "download" ? "Downloading… " : "Extracting Tela… ";
         panel.phase.textContent = activity + mib(event.received) + " MiB"
             + (event.total ? " / " + mib(event.total) + " MiB" : "");
         if (event.total) {
@@ -303,7 +355,8 @@ async function checkRuntime(node, action = "check", build, file) {
     let timeout;
     let limit = file ? 900 : 95;
     const titles = {check: "Checking runtime", update: "Updating Tela", rollback: "Restoring Tela", status: "Checking runtime update",
-        pick: "Choose a trusted Tela build", disconnect: "Restoring automatic selection", archive: "Importing local archive"};
+        pick: "Choose a trusted Tela build", disconnect: "Restoring automatic selection", archive: "Importing local archive",
+        media_install: "Installing FFmpeg", media_archive: "Importing FFmpeg"};
     const phases = {check: "runtime", update: "release", rollback: "rollback", status: "runtime", pick: "picker"};
     const watch = () => {
         clearTimeout(timeout);
@@ -318,7 +371,7 @@ async function checkRuntime(node, action = "check", build, file) {
         if (build) query.set("cuda", build);
         const url = `/mie/tela/check-runtime?${query}`;
         const options = {method: "POST", signal: controller.signal};
-        if (["archive", "pick", "disconnect"].includes(action)) options.headers = {"X-Mie-Tela-Local": "1"};
+        if (["archive", "pick", "disconnect", "media_install", "media_archive"].includes(action)) options.headers = {"X-Mie-Tela-Local": "1"};
         if (file) options.body = file;
         const response = await api.fetchApi(url, options);
         limit = 95;
@@ -343,7 +396,13 @@ async function checkRuntime(node, action = "check", build, file) {
         showResult(node, result);
     } catch (error) {
         const reason = controller.signal.aborted ? `No response from ComfyUI within ${limit} seconds.` : error.message ?? error;
-        setState(node, "error", `Runtime ${action} failed`, String(reason));
+        const media = action.startsWith("media_");
+        const panel = setState(node, "error", media ? "FFmpeg installation failed" : `Runtime ${action} failed`, String(reason));
+        if (media && panel.mediaLink.hasAttribute("href")) {
+            panel.media.hidden = panel.mediaActions.hidden = false;
+            panel.mediaStatus.textContent = "Check the error above before retrying installation.";
+            node.setSize([node.size[0], node.computeSize()[1]]);
+        }
     } finally {
         clearTimeout(timeout);
         node.telaRuntimeChecking = false;

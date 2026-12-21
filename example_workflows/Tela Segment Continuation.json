@@ -2117,7 +2117,7 @@
     },
     {
       "id": 81,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         2813,
         90
@@ -2132,9 +2132,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "A 从头生成，B 接 A 的尾部，C 接 B 的尾部。\n三段一采都使用 Pika FL2VA LoRA、pika_6 和降噪 1。\n要改变续接方式，只改左侧橙色控制节点。\n\nGenerate A from scratch. B continues from the end of A, and C continues from the end of B. All three first-pass samplers use the Pika FL2VA LoRA, pika_6 and denoise 1. Use the orange settings node on the left to change both joins."
+        "**中文**　A 从头生成，B 接 A 的尾部，C 接 B 的尾部。  \n三段一采都使用 Pika FL2VA LoRA、pika_6 和降噪 1。  \n要改变续接方式，只改左侧橙色控制节点。\n\n**English**　Generate A from scratch. B continues from the end of A, and C continues from the end of B. All three first-pass samplers use the Pika FL2VA LoRA, pika_6 and denoise 1. Use the orange settings node on the left to change both joins."
       ],
-      "title": "三段共用 Pika 6  /  Pika 6 for A, B and C",
+      "title": "三段一采 / Pika 6 for A, B and C",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 22
@@ -2156,9 +2156,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "### ① continuation_mode · 续接内容 / What carries over\n\n- `audio_video` 延续动作和声音。Continue motion and sound.\n- `video_only` 只续画面，自动生成新音轨。Continue motion with fresh sound in one render when supported (v0.5.20, off/anchor).\n- `audio_only` 只续声音，忽略画面漂移控制。Continue sound with new visuals and no drift correction.\n\n### ② drift_control · 画面漂移 / Visual drift\n\n- `off` 不校正。Keep the original result.\n- `anchor` 参考 A 段校正明暗和纹理。Use A as the reference for brightness and texture.\n- `dynamic` 逐步调整历史遮罩，耗时更长。Adjust the history mask at each step. This takes longer.\n- `dynamic_anchor` 同时使用两种校正。Combine the dynamic mask with the anchor.\n\n**Pika 6 请选择 off 或 anchor。** 两种动态模式仅支持 Euler。先换用 FL2VA Turbo 8 LoRA，再将 A、B、C 一采都设为 euler、8 步、降噪 1。\n\n**Use off or anchor with Pika 6.** Both dynamic modes require Euler. To try them, switch to the FL2VA Turbo 8 LoRA and set all three first-pass samplers to euler, 8 steps and denoise 1.\n\n### ③ anchor_strength · 首段校正强度 / Anchor strength\n\n仅用于 anchor 和 dynamic_anchor。范围 0～1，建议从 0.25 开始。过强可能使画面变暗或出现颗粒。\n\nApplies to anchor and dynamic_anchor only. Start at 0.25 on a scale of 0 to 1. High values can darken the image or add grain.\n\n### ④ history_frames · 重叠帧数 / Overlap in frames\n\n从 5、22、39、56……中选择，每次增加 17 帧。不能超过上一段长度，本段至少留 17 帧新画面。B、C 的音画裁切自动更新。\n\nChoose 5, 22, 39, 56 or more in steps of 17. The overlap must fit the previous segment and leave at least 17 new frames. Audio and video trims for B and C update automatically."
+        "**中文**　**continuation_mode**　audio_video 续接音画，video_only 续画面并生成新音轨，audio_only 只续声音并忽略漂移控制。支持时，video_only 一次渲染即可完成。\n\n**drift_control**　off 关闭校正，anchor 参照 A 段校正明暗与纹理，dynamic 逐步调整历史遮罩，耗时更长。dynamic_anchor 同时启用两者。\n\n**Pika 6 选 off 或 anchor。** 动态模式仅支持 Euler。可换 FL2VA Turbo 8 LoRA，三段一采都设 Euler、8 步、降噪 1。\n\n**anchor_strength**　仅在两种锚定模式下生效。范围 0～1，建议从 0.25 开始，过强可能变暗或增加颗粒。\n\n**history_frames**　重叠可选 5、22、39、56…，每次加 17。不能超过上一段长度，本段至少留 17 帧新画面。B、C 音画裁切自动更新。\n\n**English**　**continuation_mode**　audio_video continues both tracks. video_only keeps motion with fresh audio in one render when supported. audio_only carries sound without drift correction.\n\n**drift_control**　off disables correction. anchor matches brightness and texture to A. dynamic adjusts the history mask at each step and takes longer. dynamic_anchor combines both.\n\n**Use off or anchor with Pika 6.** Dynamic modes require Euler. Try the FL2VA Turbo 8 LoRA with Euler, 8 steps and denoise 1 on all three first passes.\n\n**anchor_strength**　For anchor and dynamic_anchor only. Start at 0.25 (range 0–1). High values can darken the image or add grain.\n\n**history_frames**　Choose 5, 22, 39, 56… in steps of 17. Fit the overlap within the previous segment and leave at least 17 new frames. Video and audio trims for B and C update automatically."
       ],
-      "title": "续接控制  /  Continuation settings",
+      "title": "续接控制 / Continuation Settings",
       "color": "#825028",
       "bgcolor": "#35291f",
       "order": 23
@@ -2180,9 +2180,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "**默认每段 124 帧，重叠 39 帧，24 fps。** A 完整保留，B、C 各追加 85 帧。\n\n**At 24 fps, each segment has 124 frames.** Keep all of A. With 39 frames of overlap, B and C each add 85 frames.\n\n### 为什么取 25 个时间步？ / Why keep 25 latent time steps?\n\nH3 将前 5 帧编码成 2 个时间步，之后每 17 帧对应 5 步。124 帧共 37 步，前 39 帧占 12 步。LatentCut 跳过 12 步，保留 **25 步**。这些时间步与 Pika 的 6 步采样无关。\n\nH3 encodes the first 5 frames as 2 time steps and adds 5 steps per 17 frames. LatentCut skips 12 of 37 steps and keeps **25**. These time steps are independent of Pika’s six sampling steps.\n\n### 音频裁切 / Audio trim\n\nB、C 各跳过 39 ÷ 24 = **1.625 秒**，保留 85 ÷ 24 ≈ **3.542 秒**。修改段长或重叠量后，音画裁切自动更新。\n\nFor B and C, skip **1.625 s** and keep about **3.542 s**. Audio and video trims follow segment length and overlap.\n\n**成片 / Output**　124 + 85 + 85 = 294 帧 / frames · 12.25 秒 / seconds"
+        "**中文**　默认每段 124 帧，重叠 39 帧。保留 A，B、C 各追加 85 帧，合计 **294 帧，24 fps，12.25 秒**。\n\n**画面**　H3 将前 5 帧编码为 2 个时间步，每增加 17 帧再加 5 步。124 帧共 37 步，前 39 帧占 12 步。LatentCut 跳过 12 步，保留 **25 步**，与 Pika 的 6 步采样无关。\n\n**音频**　B、C 各跳过 39 ÷ 24 = **1.625 秒**，保留 85 ÷ 24 ≈ **3.542 秒**。音画裁切随段长及重叠量自动更新。\n\n**English**　Each segment has 124 frames with 39 overlapping. Keep A and add 85 frames each from B and C for **294 frames at 24 fps (12.25 s)**.\n\n**Video**　H3 encodes the first 5 frames in 2 time steps, then adds 5 steps per 17 frames. LatentCut skips the 12 steps for the first 39 frames and keeps **25 of 37**. These are independent of the six Pika sampling steps.\n\n**Audio**　Skip **1.625 s** and keep about **3.542 s** for B and C. Both trims follow the duration and overlap."
       ],
-      "title": "画面与音频裁切  /  Video and audio trims",
+      "title": "画面与音频裁切 / Video and Audio Trims",
       "color": "#24505a",
       "bgcolor": "#192f38",
       "order": 24
@@ -2204,9 +2204,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "**只需一份视频 VAE 文件。** 左侧 Tela H3 Models 将权重路径交给 Tela，右侧 VAELoader 用相同文件创建 ComfyUI 的 VAE 对象。\n\nA、B、C 拼接完成后，右侧 VAE Decode 统一解码整条视频，让解码器看到接缝两侧的画面。\n\n若本机模型文件名不同，请同步修改以上选择。旧版 ComfyUI 无法加载量化权重时，可将右侧解码换为 FP16。\n\n**One video VAE file is enough.** Tela H3 Models passes the file path to Tela. VAELoader opens the same file for ComfyUI. VAE Decode decodes the joined latent in one pass so it can see frames on both sides of each join.\n\nIf your filename differs, update all selections. If an older ComfyUI build cannot load the quantized weights, select FP16 for the decoder on the right."
+        "**中文**　**只需一份视频 VAE 文件。** 左侧 Tela H3 Models 将权重路径交给 Tela，右侧 VAELoader 用相同文件创建 ComfyUI 的 VAE 对象。\n\nA、B、C 拼接完成后，右侧 VAE Decode 统一解码整条视频，让解码器看到接缝两侧的画面。\n\n若本机模型文件名不同，请同步修改以上选择。旧版 ComfyUI 无法加载量化权重时，可将右侧解码换为 FP16。\n\n**English**　**One video VAE file is enough.** Tela H3 Models passes the file path to Tela. VAELoader opens the same file for ComfyUI. VAE Decode decodes the joined latent in one pass so it can see frames on both sides of each join.\n\nIf your filename differs, update all selections. If an older ComfyUI build cannot load the quantized weights, select FP16 for the decoder on the right."
       ],
-      "title": "共用视频 VAE  /  Shared video VAE",
+      "title": "共用视频 VAE / Shared Video VAE",
       "color": "#24505a",
       "bgcolor": "#192f38",
       "order": 25
@@ -2371,7 +2371,7 @@
     },
     {
       "id": 88,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         22,
         494
@@ -2386,11 +2386,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n重叠帧数须小于每段帧数。\n\nChoose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nKeep overlap shorter than each segment."
+        "**中文**　选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。  \n重叠帧数须小于每段帧数。\n\n**English**　Choose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).  \nKeep overlap shorter than each segment."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 29
     }
   ],

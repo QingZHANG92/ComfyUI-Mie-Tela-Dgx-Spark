@@ -22,7 +22,7 @@ from .nodes import (
 from .persona_pack import named_pack
 from .refine_node import refine_latent
 from .residency import AUTOMATIC, POLICIES, normalize_residency
-from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
     matches_audio_grid, require_h3, split_latents, temporal_noise_mask, video_geometry,
@@ -55,13 +55,29 @@ def _memory_size(custom, label):
     raise ValueError(f"Enter a positive custom Tela {label} budget such as 7230mb or 24gb, up to 1024 GiB.")
 
 
-def host_memory_options(preload_codecs, ram_budget):
+def parse_gpu_limit(value):
+    if type(value) is int:
+        value = str(value)
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+        if re.fullmatch(r"(?:[1-9][0-9]|100)%?", value):
+            return int(value.removesuffix("%"))
+    raise ValueError("GPU Limit must be blank or an integer from 10 to 100, e.g. 60 or 60%.")
+
+
+def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
     # Omit defaults so old workflows still respect the runtime's environment.
     if preload_codecs not in ("default", "on", "off"):
         raise ValueError("Preload Codecs must be default, on or off.")
     options = {}
     if preload_codecs != "default":
         options["preload-codecs"] = preload_codecs
+    if strict_fastpath not in ("default", "on", "off"):
+        raise ValueError("Strict Fastpath must be default, on or off.")
+    if strict_fastpath != "default":
+        options["strict-fastpath"] = strict_fastpath
     budget = ram_budget.strip().lower()
     if budget and budget != "auto":
         options["ram-budget"] = _memory_size(budget, "RAM")
@@ -133,6 +149,8 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
         from comfy_extras.nodes_audio import VAEEncodeAudio
 
         wave = audio if audio is not None and audio["waveform"].numel() else silent_audio(frames)
+        logger.info("[Mie-Tela] Encoding %s for AV Latent with ComfyUI Audio VAE %s",
+                    "PCM" if wave is audio else "silence", audio_vae or AUDIO_VAE)
         vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache)
         audio_latent = VAEEncodeAudio.execute(vae, fit_audio_to_frames(wave, frames)).args[0]["samples"]
         if audio_latent.ndim != 4 or audio_latent.shape[:3] != (1, 32, 2):
@@ -145,17 +163,21 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
-                      text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=()):
+                      text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
+                      include_guide_audio=None, plato_key=None):
     (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
                                 "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
     if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
         raise RuntimeError("Update ComfyUI to a version with MiniMax H3 text encoder support.")
 
-    clip = comfy.sd.load_clip(
-        ckpt_paths=[str(resolve_weight("text_encoders", text_encoder, ENCODER))],
-        embedding_directory=folder_paths.get_folder_paths("embeddings"),
-        clip_type=comfy.sd.CLIPType.MINIMAX,
-    )
+    encoder = resolve_weight("text_encoders", text_encoder, ENCODER)
+    embeddings = folder_paths.get_folder_paths("embeddings")
+    if plato_key not in (None, "none"):
+        from .plato import load_plato_clip
+        clip = load_plato_clip(encoder, folder_paths.get_full_path_or_raise("plato_keys", plato_key), embeddings)
+    else:
+        clip = comfy.sd.load_clip(ckpt_paths=[str(encoder)], embedding_directory=embeddings,
+                                  clip_type=comfy.sd.CLIPType.MINIMAX)
     width, height, frames = geometry
     if mode == "FL2VA":
         vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if first is not None or last is not None else None
@@ -163,15 +185,17 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
         return conditions, clip
 
     components = guide.get_components() if guide is not None else None
-    soundtrack = components.audio if components is not None and sound is None else None
-    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
+    if include_guide_audio is None:
+        include_guide_audio = len(sounds) != 1
+    soundtrack = components.audio if components is not None and include_guide_audio else None
+    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
     conditions = conditioner.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
         ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
-        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None and not sounds else None,
+        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None else None,
         ref_audios={f"ref_audio_{i}": clip_audio for i, clip_audio in enumerate(sounds)} or None,
     ).args[0]
     return conditions, clip
@@ -186,8 +210,8 @@ def model_weight_inputs(*, show_model_types=False):
                                "FL2VA for text or first/last frames, Ref2VA for multimodal references."),
         io.Combo.Input("text_encoder", options=[SELECT_ENCODER, *folder_paths.get_filename_list("text_encoders")],
                        default=SELECT_ENCODER,
-                       display_name="Text Encoder (Qwen3-VL 32B)" if show_model_types else "Text Encoder",
-                       tooltip="Select the MiniMax H3 Qwen3-VL 32B text encoder from text_encoders for prompt encoding."),
+                       display_name="Text Encoder (Qwen3-VL)" if show_model_types else "Text Encoder",
+                       tooltip="Select H3 Qwen3-VL 32B or, in V2, a smaller Qwen3-VL with a matching Plato Key."),
         io.Combo.Input("video_vae", options=vae_options, default=SELECT_VAE,
                        display_name="Video VAE (H3)" if show_model_types else "Video VAE",
                        tooltip="Select the MiniMax H3 video VAE from vae for visual reference encoding and frame decoding."),
@@ -334,7 +358,7 @@ def sampler_schema(node_id, display_name, model_type=None):
             io.Int.Input("preview_fps", display_name="Preview Playback FPS",
                          default=PREVIEW_DEFAULTS["fps"], min=1, max=30, **preview_widget),
             io.Combo.Input("preview_decoder", display_name="Preview Decoder",
-                           options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME], default=PREVIEW_DEFAULTS["decoder"],
+                           options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME, NATIVE_TAEH3], default=PREVIEW_DEFAULTS["decoder"],
                            tooltip="TAEH3 uses a CPU Tiny VAE from models/vae_approx to decode a short preview.",
                            **preview_widget),
         ))
@@ -445,7 +469,15 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
               frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
-              vae_cache=None, preload_codecs="default", ram_budget="auto"):
+              vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
+              cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
+              step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
+              include_guide_audio=None, plato_key=None):
+    if video_codec is not None or video_preset is not None:
+        raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
+                         "Choose the encoder on your Save Video node.")
+    if refmod_entries and model_type != "Ref2VA":
+        raise ValueError("Connect Tela RefMod Options to Ref2VA. FL2VA does not support RefMods.")
     split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
@@ -499,12 +531,32 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if not prompt.strip():
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
-    host_options = host_memory_options(preload_codecs, ram_budget)
+    host_options = host_memory_options(preload_codecs, ram_budget, strict_fastpath)
+    if start_from == "empty latent" and plato_key not in (None, "none"):
+        host_options["plato-key"] = folder_paths.get_full_path_or_raise("plato_keys", plato_key)
+    if step_cache is not None:
+        host_options["step-cache"] = step_cache
+    if spectral is not None:
+        # Use the same Tela option on native generation, replay and the CLI fallback.
+        host_options["spectral"] = spectral
+    limit = parse_gpu_limit(gpu_limit)
+    if limit is not None:
+        host_options["gpu-limit"] = str(limit)
+    if start_from == "empty latent" and refiner_residency != "auto":
+        host_options["refiner-residency"] = refiner_residency
+    if start_from == "input latent" and (cfg != 1.0 or negative_prompt or
+                                         guidance not in ("", "off", "linear") or slg not in ("", "off")):
+        raise ValueError("Tela Guidance Settings cannot be encoded in Mie-Tela's input latent replay request.")
+    if start_from == "empty latent":
+        if guidance and guidance != "linear":
+            host_options["guidance"] = guidance
+        if slg and slg != "off":
+            host_options["slg"] = slg
     if start_from == "input latent":
         logger.info("[Mie-Tela] Latent replay: preload-codecs=off (requested %s), ram-budget=%s",
                     preload_codecs, host_options.get("ram-budget", "auto"))
     elif host_options:
-        logger.info("[Mie-Tela] Host memory request: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
+        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:
@@ -517,10 +569,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     locked = model_type == "Ref2VA" and (lock_first is not None or lock_last is not None)
     validate_reference_inputs(model_type, primary_picture=reference_image is not None,
                               extra_picture_count=len(extra), guide=reference_video is not None,
-                              audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins))
+                              audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins),
+                              has_refmod=bool(refmod_entries))
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
     if isinstance(reference_video, torch.Tensor):
+        # IMAGE batches never have a soundtrack, even with Include selected.
+        include_guide_audio = False
         reference_video = InputImpl.VideoFromComponents(Types.VideoComponents(
             images=reference_video, frame_rate=Fraction(H3_FPS),
         ))
@@ -549,6 +604,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
+        # The single sound slot replaces guide audio. Use the ABI 5 reference array
+        # even for one voice when the user explicitly wants both tracks.
+        separate_clips = len(audio_references) > 1 or (
+            include_guide_audio and reference_video is not None and reference_audio is not None
+            and source_audio is None)
+        if separate_clips:
+            audio_input = None
         if audio_prefix is not None:
             if source_audio is not None or audio_references:
                 raise ValueError("Windowed audio history needs its single forced audio track for the previous segment. "
@@ -566,6 +628,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             pictures.extend(image for image, _ in locks)
             if persona_pack and persona_pack.strip():
                 refmods = (named_pack(persona_pack.strip()),)
+        refmods = (*refmods, *refmod_entries)
         latent, audio, images = generate_latent(
             checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
             pictures, reference_video, audio_input, first, last_frame, video_shift=video_shift, audio_mode=audio_mode,
@@ -574,9 +637,11 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
             preview_settings={"interval": preview_interval, "size": preview_size, "frames": preview_frames,
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
-            audio_refs=audio_references if len(audio_references) > 1 else (),
+            audio_refs=audio_references if separate_clips else (),
+            # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
+            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_mode == "generate"),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
-            host_options=host_options,
+            host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
             return_audio_latent=return_images,
         )
@@ -585,14 +650,25 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                audio_vae=audio_vae, audio_latent=generated_audio,
                                vae_cache=vae_cache, decode_images=decode_images)
 
+    # Replay bypasses Tela's reference encoder. Validate files before loading CLIP.
+    if refmod_entries:
+        from .refmod_replay import replay_blocks
+        blocks = replay_blocks(refmod_entries)
+        logger.info("Tela Ref2VA replay: %d RefMod entries, %d reference blocks.", len(refmod_entries), len(blocks))
+    else:
+        blocks = []
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
-                                       vae_cache=vae_cache, audio_references=audio_references)
+                                       vae_cache=vae_cache, audio_references=audio_references,
+                                       include_guide_audio=include_guide_audio, plato_key=plato_key)
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:
         positive = add_frame_guides(positive, geometry, lock_first, lock_last, video_vae=video_vae, vae_cache=vae_cache)
+    if blocks:
+        positive = [[text, {**meta, "minimax_refs": [*(meta.get("minimax_refs") or ()), *blocks]}]
+                    for text, meta in positive]
     if audio_history_steps:
         # The input contains just the audio prefix. Decode after the joint replay.
         out_audio = None

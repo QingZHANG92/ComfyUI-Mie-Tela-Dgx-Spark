@@ -26,6 +26,7 @@ from .install import (
 )
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
+from .media_tools import media_env, media_status
 
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,8 @@ H3_FPS = 24
 MAX_REFERENCE_IMAGES = 9
 MIN_GUIDE_FRAMES = 5
 TELA_SUMMARY_PREFIXES = (
-    "render_settings ", "context_window ", "context_window_prompts ",
+    "render_settings ", "context_window ", "context_window_prompts ", "spectral ", "refvsr ", "inpaint ",
+    "step_cache mode=liteca ", "latent_upscaler auto-detected TaoMate-RefVSR ",
     "dit_load ", "dit_stream ", "stages ", "decode video_vae:", "render ·", "[tela:perf]",
 )
 
@@ -411,6 +413,17 @@ def manual_runtime_identity(executable, _mtime_ns, _size):
     return identity
 
 
+def spectral_wire_options(options, executable):
+    """Keep saved fixed schedules usable with both the old and new parsers."""
+    value = (options or {}).get("spectral", "")
+    if value.startswith("fixed:") and "@" in value:
+        from .install import runtime_features
+        stat = executable.stat()
+        if "spectral_speed" in runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)):
+            return {**options, "spectral": "on:" + value[6:]}
+    return options or {}
+
+
 def runtime_root(executable: Path) -> Path:
     adjacent = executable.parent
     if (adjacent / "assets").is_dir():
@@ -457,17 +470,18 @@ def runtime_cache_key():
 
 
 def tela_subprocess_env(executable: Path, *, library: Path | None = None):
+    env = media_env(Path(__file__).resolve().parent, executable)
     if sys.platform != "linux":
-        return None
+        return env
     if library is None:
         # The CLI version probe needs the directory before the library name is known.
         library = next((p for p in linux_libraries(executable) if p.is_file()), None)
         if library is None:
-            return None
+            return env
     directory = str(library.parent)
     inherited = os.environ.get("LD_LIBRARY_PATH", "")
     paths = [item for item in inherited.split(":") if item and item != directory]
-    return {**os.environ, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
+    return {**env, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
 
 
 @lru_cache(maxsize=16)
@@ -566,7 +580,7 @@ def read_doctor_text(command, env, flags):
     title = re.search(r"tela doctor\s+v(\S+) \(abi v(\d+)\)", result.stdout)
     if not title:
         raise RuntimeError("Tela did not return a diagnostic report.")
-    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_(\d+)\) \| ([\d.]+) Gi?B / ([\d.]+) Gi?B free \| (\S+)", result.stdout)
+    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_(\d+)\) \| (\d+(?:\.\d+)?) Gi?B / (\d+(?:\.\d+)?) Gi?B free \| (\S+)", result.stdout)
     gpu = {"ok": gpu_line is not None}
     if gpu_line:
         name, cc, free, total, support = gpu_line.groups()
@@ -575,13 +589,14 @@ def read_doctor_text(command, env, flags):
     return {"abi_version": int(title[2]), "version": title[1], "gpu": gpu}
 
 
-def validate_reference_inputs(mode, *, primary_picture, extra_picture_count, guide, audio, has_frame_lock=False):
+def validate_reference_inputs(mode, *, primary_picture, extra_picture_count, guide, audio, has_frame_lock=False,
+                              has_refmod=False):
     if mode != "Ref2VA" and (extra_picture_count or guide or audio):
         raise ValueError("Extra reference pictures, a guide video and reference audio require Ref2VA.")
     picture_count = int(primary_picture) + extra_picture_count
     if picture_count > MAX_REFERENCE_IMAGES:
         raise ValueError("Ref2VA takes at most nine reference pictures across all image inputs.")
-    if audio and not (picture_count or guide or has_frame_lock):
+    if audio and not (picture_count or guide or has_frame_lock or has_refmod):
         raise ValueError("Reference audio needs at least one picture or guide video.")
 
 
@@ -642,9 +657,10 @@ def render_command(
 
 
 def run_render(command, output: Path, check_interrupted, *, cwd=None) -> None:
-    for executable in ("ffmpeg", "ffprobe"):
-        if shutil.which(executable) is None:
-            raise FileNotFoundError(f"{executable} is missing from the ComfyUI process PATH.")
+    status = media_status(Path(__file__).resolve().parent, Path(command[0]))
+    if not status["ready"]:
+        errors = ", ".join(f"{tool} ({why})" for tool, why in status["errors"].items())
+        raise RuntimeError(f"MP4 rendering requires working media tools. Open Tela Check Runtime. {errors}")
     run_output_process(command, output, check_interrupted, "an MP4",
                        env=tela_subprocess_env(Path(command[0])), cwd=cwd)
 
@@ -726,6 +742,7 @@ def run_output_process(
                 except subprocess.TimeoutExpired:
                     continue
             last_reported = _read_progress(progress_file, last_reported, on_progress)
+            _read_live_preview(preview_file, last_sequence, last_reported, on_progress, on_media)
         finally:
             if process.poll() is None:
                 _terminate_process_tree(process)
@@ -741,8 +758,7 @@ def run_output_process(
 def _emit_tela_summary(log_path: Path) -> None:
     mapped = evictions = peak_gib = None
     branch_lora = False
-    degraded = False
-    pageable = False
+    warnings_seen = set()
     try:
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for raw_line in log:
@@ -759,13 +775,16 @@ def _emit_tela_summary(log_path: Path) -> None:
                     if peak:
                         peak_gib = peak[1]
                     branch_lora |= "OFF(branch_lora)" in line
-                elif "preload_codecs degraded to disk" in line:
-                    degraded = True
-                    logger.warning("[Mie-Tela] %s", line)
-                if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled", "tela: warning: window:")):
-                    pageable |= "heap_host_pageable" in line
-                    logger.warning("[Mie-Tela] %s", line)
-                elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ")):
+                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled")):
+                    if line not in warnings_seen:
+                        warnings_seen.add(line)
+                        logger.warning("[Mie-Tela] %s", line)
+                elif "[tela:perf:strict]" in line:
+                    logger.error("[Mie-Tela] %s", line)
+                elif re.match(r"^[ .:+=#-]*attention\s+\S", line):
+                    # The startup banner prefixes the attention row with ASCII art.
+                    logger.info("[Mie-Tela] %s", line[line.index("attention"):])
+                elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ", "preview ", "audio_latent ")) or "preload_codecs degraded to disk" in line:
                     logger.info("[Mie-Tela] %s", line)
                 elif line.startswith("window_step "):
                     logger.debug("[Mie-Tela] %s", line)
@@ -783,12 +802,4 @@ def _emit_tela_summary(log_path: Path) -> None:
         fields.append("fused kernels disabled by branch LoRA")
     if fields:
         logger.info("[Mie-Tela] Memory summary: %s", ", ".join(fields))
-    if branch_lora:
-        logger.warning("[Mie-Tela] For INT8, try Auto or Fold in Tela Add LoRA to enable fused kernels. "
-                       "Keep Branch for prequantized 4-bit models.")
-    if degraded:
-        logger.warning("[Mie-Tela] Tela could not keep codecs in system RAM. Check free memory and RAM Budget.")
-    if pageable:
-        logger.warning("[Mie-Tela] Tela used pageable host memory. GPU transfers may slow down. "
-                       "If Preload Codecs is on, try off and compare render times.")
     logger.debug("[Mie-Tela] Process log retained at %s", log_path)

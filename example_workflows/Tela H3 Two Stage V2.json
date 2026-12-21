@@ -1,8 +1,8 @@
 {
   "id": "1227af6a-14bc-4204-a947-bd4ca3fabb57",
   "revision": 0,
-  "last_node_id": 23,
-  "last_link_id": 26,
+  "last_node_id": 24,
+  "last_link_id": 27,
   "nodes": [
     {
       "id": 1,
@@ -152,7 +152,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            1
+            27
           ]
         },
         {
@@ -183,7 +183,7 @@
         192
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaRef2VAReferences"
@@ -261,7 +261,7 @@
     },
     {
       "id": 5,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         70,
         90
@@ -271,27 +271,18 @@
         135
       ],
       "flags": {},
-      "order": 3,
+      "order": 4,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
           "localized_name": "VRAM Budget",
           "name": "vram_budget",
-          "type": "COMBO",
+          "type": "COMFY_DYNAMICCOMBO_V3",
           "widget": {
             "name": "vram_budget"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "Custom VRAM Budget",
-          "name": "custom_vram_budget",
-          "type": "STRING",
-          "widget": {
-            "name": "custom_vram_budget"
           },
           "link": null
         },
@@ -333,21 +324,23 @@
       ],
       "widgets_values": [
         "auto",
-        "",
         "default",
         false,
         "Automatic",
+        "default",
+        "auto",
         "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
-        "ram_budget": "auto"
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
       }
     },
     {
@@ -362,7 +355,7 @@
         205
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaWindowSettings"
@@ -480,7 +473,7 @@
         180
       ],
       "flags": {},
-      "order": 11,
+      "order": 12,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaPreviewSettings"
@@ -587,7 +580,7 @@
         130
       ],
       "flags": {},
-      "order": 4,
+      "order": 5,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaAddLoRA"
@@ -662,7 +655,7 @@
         150
       ],
       "flags": {},
-      "order": 9,
+      "order": 10,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaH3Models"
@@ -747,7 +740,7 @@
         380
       ],
       "flags": {},
-      "order": 12,
+      "order": 13,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaRef2VASamplerV2"
@@ -939,7 +932,7 @@
         65
       ],
       "flags": {},
-      "order": 5,
+      "order": 6,
       "mode": 0,
       "properties": {
         "Node name for S&R": "LatentUpscaleModelLoader"
@@ -984,7 +977,7 @@
         110
       ],
       "flags": {},
-      "order": 13,
+      "order": 14,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MiniMaxH3LatentUpscaleWithModel"
@@ -1052,7 +1045,7 @@
         130
       ],
       "flags": {},
-      "order": 6,
+      "order": 7,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaAddLoRA"
@@ -1127,7 +1120,7 @@
         150
       ],
       "flags": {},
-      "order": 10,
+      "order": 11,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaH3Models"
@@ -1212,7 +1205,7 @@
         380
       ],
       "flags": {},
-      "order": 14,
+      "order": 15,
       "mode": 0,
       "properties": {
         "Node name for S&R": "MieTelaFL2VASamplerV2"
@@ -1402,7 +1395,7 @@
         185
       ],
       "flags": {},
-      "order": 15,
+      "order": 16,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CreateVideo"
@@ -1508,7 +1501,7 @@
         125
       ],
       "flags": {},
-      "order": 16,
+      "order": 17,
       "mode": 0,
       "properties": {},
       "inputs": [
@@ -1589,7 +1582,7 @@
         160
       ],
       "flags": {},
-      "order": 17,
+      "order": 18,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1641,7 +1634,7 @@
         74
       ],
       "flags": {},
-      "order": 18,
+      "order": 19,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1682,7 +1675,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 19,
+      "order": 20,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1751,7 +1744,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 20,
+      "order": 21,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1820,7 +1813,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 21,
+      "order": 22,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1877,7 +1870,7 @@
     },
     {
       "id": 23,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         524
@@ -1892,18 +1885,83 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n二采宽高自动翻倍。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nThe second pass doubles both dimensions."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。  \n二采宽高自动翻倍。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).  \nThe second pass doubles both dimensions."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
-      "order": 22
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "order": 23
+    },
+    {
+      "id": 24,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        65,
+        1190
+      ],
+      "size": [
+        345,
+        112
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
     }
   ],
   "links": [
     [
       1,
-      3,
+      24,
       0,
       4,
       1,
@@ -2108,6 +2166,14 @@
       12,
       3,
       "INT"
+    ],
+    [
+      27,
+      3,
+      0,
+      24,
+      0,
+      "IMAGE"
     ]
   ],
   "groups": [
@@ -2142,7 +2208,7 @@
         40,
         348,
         396,
-        865
+        1007
       ],
       "color": "#52677f",
       "flags": {}

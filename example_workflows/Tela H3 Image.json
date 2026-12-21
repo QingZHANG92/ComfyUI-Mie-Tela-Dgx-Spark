@@ -1,109 +1,54 @@
 {
   "id": "1a65638f-c36b-43c8-bfa6-cc868f5890a1",
   "revision": 0,
-  "last_node_id": 2,
-  "last_link_id": 1,
+  "last_node_id": 7,
+  "last_link_id": 5,
   "nodes": [
-    {
-      "id": 1,
-      "type": "MieTelaImage",
-      "pos": [
-        90,
-        90
-      ],
-      "size": [
-        420,
-        450
-      ],
-      "flags": {},
-      "order": 0,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "MieTelaImage"
-      },
-      "inputs": [
-        {
-          "name": "reference_images",
-          "type": "COMFY_AUTOGROW_V3",
-          "link": null
-        },
-        {
-          "name": "reference_images.ref_image_0",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "name": "lora_stack",
-          "shape": 7,
-          "type": "MIE_TELA_LORA_STACK",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "links": [
-            1
-          ]
-        }
-      ],
-      "widgets_values": [
-        "minimax_h3_image_pruned_int8_convrot.safetensors",
-        "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "minimax_h3_image_vae_fp16.safetensors",
-        "auto",
-        "A cobalt-blue glazed ceramic teapot beside two small cream-colored cups on a wooden table. Soft morning light through a window, steam above the teapot, understated warm tones, shallow depth of field, and fine detail in the glossy glaze.",
-        2048,
-        2048,
-        0,
-        42,
-        "fixed",
-        "euler",
-        "8gb"
-      ],
-      "widgets_values_named": {
-        "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
-        "text_encoder": "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "image_vae": "minimax_h3_image_vae_fp16.safetensors",
-        "video_vae": "auto",
-        "prompt": "A cobalt-blue glazed ceramic teapot beside two small cream-colored cups on a wooden table. Soft morning light through a window, steam above the teapot, understated warm tones, shallow depth of field, and fine detail in the glossy glaze.",
-        "width": 2048,
-        "height": 2048,
-        "steps": 0,
-        "seed": 42,
-        "control_after_generate": "fixed",
-        "sampler": "euler",
-        "vram_budget": "8gb"
-      }
-    },
     {
       "id": 2,
       "type": "SaveImage",
       "pos": [
-        570,
-        90
+        2035,
+        220
       ],
       "size": [
-        355,
-        330
+        400,
+        460
       ],
       "flags": {},
-      "order": 1,
+      "order": 4,
       "mode": 0,
+      "showAdvanced": null,
       "properties": {},
       "inputs": [
         {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
           "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
           "type": "IMAGE",
-          "link": 1
+          "pos": null,
+          "link": 4
         }
       ],
       "outputs": [
         {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
           "name": "images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
           "type": "IMAGE",
+          "pos": null,
           "links": null
         }
       ],
@@ -113,29 +58,505 @@
       "widgets_values_named": {
         "filename_prefix": "Tela/H3_Image"
       }
+    },
+    {
+      "id": 3,
+      "type": "MieTelaRuntimeSettingsV2",
+      "pos": [
+        20,
+        220
+      ],
+      "size": [
+        360,
+        378
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "8gb",
+        "default",
+        false,
+        "Automatic",
+        "default",
+        "auto",
+        "default",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "vram_budget": "8gb",
+        "attention_mode": "default",
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "MieTelaH3ImageOptions",
+      "pos": [
+        835,
+        220
+      ],
+      "size": [
+        555,
+        220
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3ImageOptions"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "lora_stack",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "minimax_h3_image_vae_fp16.safetensors",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "text_encoder": "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "image_vae": "minimax_h3_image_vae_fp16.safetensors",
+        "video_vae": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "MieTelaImageV2",
+      "pos": [
+        1505,
+        220
+      ],
+      "size": [
+        460,
+        750
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaImageV2"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 3
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "reference_images",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "COMFY_AUTOGROW_V3",
+          "pos": null,
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": "Add Reference Picture",
+          "locked": null,
+          "name": "reference_images.ref_image_0",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "IMAGE",
+          "pos": null,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "image",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "A naturalistic portrait photograph of a young East Asian woman with soft shoulder-length black hair, wearing a cream linen shirt, standing by a window in a quiet studio. Shot on an 85 mm lens at f/1.8, focus on her eyes. Muted cream, grey and pale blue palette, fine film grain, skin with visible pores, no smoothing.",
+        2048,
+        2048,
+        0,
+        42,
+        "fixed",
+        "lcm"
+      ],
+      "widgets_values_named": {
+        "prompt": "A naturalistic portrait photograph of a young East Asian woman with soft shoulder-length black hair, wearing a cream linen shirt, standing by a window in a quiet studio. Shot on an 85 mm lens at f/1.8, focus on her eyes. Muted cream, grey and pale blue palette, fine film grain, skin with visible pores, no smoothing.",
+        "width": 2048,
+        "height": 2048,
+        "steps": 0,
+        "seed": 42,
+        "control_after_generate": "fixed",
+        "sampler": "lcm"
+      }
+    },
+    {
+      "id": 6,
+      "pos": [
+        20,
+        10
+      ],
+      "size": [
+        2415,
+        156
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "widgets_values_named": {
+        "text": "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。保存人像后可用于 H3 Image Reference。蓝茶壶底图见 H3 Image Spectral V2。　采样预览可在 Live Preview 关闭。\n\n**English**　Select an H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Save this portrait for H3 Image Reference. For the teapot, run H3 Image Spectral V2. Turn off Live Preview to skip sampling previews."
+      },
+      "type": "MarkdownNote",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "widgets_values": [
+        "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。保存人像后可用于 H3 Image Reference。蓝茶壶底图见 H3 Image Spectral V2。　采样预览可在 Live Preview 关闭。\n\n**English**　Select an H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Save this portrait for H3 Image Reference. For the teapot, run H3 Image Spectral V2. Turn off Live Preview to skip sampling previews."
+      ]
+    },
+    {
+      "id": 7,
+      "type": "MieTelaPreviewSettings",
+      "pos": [
+        450,
+        220
+      ],
+      "size": [
+        315,
+        250
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaPreviewSettings"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Live Preview",
+          "locked": null,
+          "name": "live_preview",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_preview"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Refresh Interval (s)",
+          "locked": null,
+          "name": "preview_interval",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "FLOAT",
+          "widget": {
+            "name": "preview_interval"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Long Edge",
+          "locked": null,
+          "name": "preview_size",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_size"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Frames",
+          "locked": null,
+          "name": "preview_frames",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_frames"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Playback FPS",
+          "locked": null,
+          "name": "preview_fps",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "INT",
+          "widget": {
+            "name": "preview_fps"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "Decoder",
+          "locked": null,
+          "name": "preview_decoder",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "COMBO",
+          "widget": {
+            "name": "preview_decoder"
+          },
+          "link": null
+        },
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "options",
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "localized_name": "options",
+          "locked": null,
+          "name": "options",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "MIE_TELA_OPTIONS",
+          "pos": null,
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        true,
+        1,
+        512,
+        1,
+        12,
+        "Latent2RGB"
+      ],
+      "widgets_values_named": {
+        "live_preview": true,
+        "preview_interval": 1,
+        "preview_size": 512,
+        "preview_frames": 1,
+        "preview_fps": 12,
+        "preview_decoder": "Latent2RGB"
+      }
     }
   ],
   "links": [
     [
-      1,
-      1,
+      2,
+      3,
+      0,
+      7,
+      6,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      3,
+      4,
+      0,
+      5,
+      0,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      4,
+      5,
       0,
       2,
       0,
       "IMAGE"
+    ],
+    [
+      5,
+      7,
+      0,
+      4,
+      1,
+      "MIE_TELA_OPTIONS"
     ]
   ],
+  "floatingLinks": null,
   "groups": [],
+  "definitions": null,
   "config": {},
   "extra": {
     "ds": {
-      "scale": 1,
+      "scale": 0.63,
       "offset": [
-        0,
-        0
+        90,
+        100
       ]
-    },
-    "frontendVersion": "1.61.13"
+    }
   },
   "version": 0.4
 }

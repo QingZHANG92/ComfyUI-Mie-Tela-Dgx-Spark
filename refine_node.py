@@ -15,7 +15,7 @@ from safetensors.torch import load_file, save_file
 
 from .backend import (
     LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
-    tela_subprocess_env,
+    spectral_wire_options, tela_subprocess_env,
 )
 from .install import runtime_features
 from .latent_worker import UPGRADE_TELA_HINT
@@ -170,7 +170,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
     # Replay consumes packed conditions and returns latents. Opening Tela codecs
     # here can require a tokenizer even before the request is read. Explicit off
     # also overrides TELA_PRELOAD_CODECS on both CLI and native workers.
-    replay_options = {**(host_options or {}), "preload-codecs": "off"}
+    replay_options = {**spectral_wire_options(host_options, executable), "preload-codecs": "off"}
     options.extend(replay_options.items())
     if spark is not None:
         options.append(("spark", spark))

@@ -1,8 +1,8 @@
 {
   "id": "5876e698-a6df-458e-b65f-2a53cd3f1e2a",
   "revision": 0,
-  "last_node_id": 36,
-  "last_link_id": 27,
+  "last_node_id": 37,
+  "last_link_id": 28,
   "nodes": [
     {
       "id": 1,
@@ -13,7 +13,7 @@
       ],
       "size": [
         270,
-        102
+        270
       ],
       "flags": {},
       "order": 0,
@@ -36,10 +36,8 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
-            2,
-            9
+            28
           ]
         },
         {
@@ -54,7 +52,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -80,7 +77,7 @@
         106
       ],
       "flags": {},
-      "order": 1,
+      "order": 2,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -115,7 +112,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             1
           ]
@@ -145,7 +141,7 @@
         130
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -180,7 +176,6 @@
           "shape": null,
           "type": "MIE_TELA_MODEL",
           "pos": null,
-          "slot_index": null,
           "links": [
             3,
             11
@@ -203,7 +198,7 @@
     },
     {
       "id": 4,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         370,
         675
@@ -213,11 +208,11 @@
         154
       ],
       "flags": {},
-      "order": 2,
+      "order": 3,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -248,7 +243,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             5,
             13
@@ -258,21 +252,23 @@
       "title": "Runtime settings",
       "widgets_values": [
         "6gb",
-        "",
         "default",
         false,
         "Automatic",
+        "default",
+        "auto",
         "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "6gb",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
-        "ram_budget": "auto"
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
       }
     },
     {
@@ -280,14 +276,14 @@
       "type": "EmptyMiniMaxH3LatentAV",
       "pos": [
         370,
-        940
+        1010
       ],
       "size": [
         270,
         106
       ],
       "flags": {},
-      "order": 3,
+      "order": 4,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -332,7 +328,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             4,
             12
@@ -363,7 +358,7 @@
         200
       ],
       "flags": {},
-      "order": 4,
+      "order": 5,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -383,7 +378,6 @@
           "shape": null,
           "type": "STRING",
           "pos": null,
-          "slot_index": null,
           "links": [
             6
           ]
@@ -409,7 +403,7 @@
         278
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -584,7 +578,6 @@
           "shape": null,
           "type": "MIE_TELA_REF2VA_REFERENCES",
           "pos": null,
-          "slot_index": null,
           "links": [
             7
           ]
@@ -610,7 +603,7 @@
         370
       ],
       "flags": {},
-      "order": 9,
+      "order": 10,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -729,7 +722,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -744,7 +736,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             17
           ]
@@ -761,7 +752,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             8,
             16
@@ -779,7 +769,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -819,7 +808,7 @@
         78
       ],
       "flags": {},
-      "order": 10,
+      "order": 11,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -854,7 +843,6 @@
           "shape": null,
           "type": "MIE_TELA_REF2VA_FRAME_PINS",
           "pos": null,
-          "slot_index": null,
           "links": [
             10
           ]
@@ -871,7 +859,6 @@
           "shape": null,
           "type": "INT",
           "pos": null,
-          "slot_index": null,
           "links": [
             20
           ]
@@ -897,7 +884,7 @@
         200
       ],
       "flags": {},
-      "order": 5,
+      "order": 6,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -917,7 +904,6 @@
           "shape": null,
           "type": "STRING",
           "pos": null,
-          "slot_index": null,
           "links": [
             14
           ]
@@ -943,7 +929,7 @@
         278
       ],
       "flags": {},
-      "order": 11,
+      "order": 12,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1118,7 +1104,6 @@
           "shape": null,
           "type": "MIE_TELA_REF2VA_REFERENCES",
           "pos": null,
-          "slot_index": null,
           "links": [
             15
           ]
@@ -1144,7 +1129,7 @@
         370
       ],
       "flags": {},
-      "order": 12,
+      "order": 13,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1263,7 +1248,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -1278,7 +1262,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             19
           ]
@@ -1295,7 +1278,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             18
           ]
@@ -1312,7 +1294,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1352,7 +1333,7 @@
         106
       ],
       "flags": {},
-      "order": 13,
+      "order": 14,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1443,7 +1424,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             21
           ]
@@ -1460,7 +1440,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             22
           ]
@@ -1480,7 +1459,7 @@
         174
       ],
       "flags": {},
-      "order": 14,
+      "order": 15,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1529,7 +1508,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             23
           ]
@@ -1563,7 +1541,7 @@
         130
       ],
       "flags": {},
-      "order": 15,
+      "order": 16,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1598,7 +1576,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1627,21 +1604,21 @@
       ],
       "size": [
         358,
-        215
+        268
       ],
       "flags": {},
-      "order": 6,
+      "order": 7,
       "mode": 0,
       "showAdvanced": null,
       "properties": {},
       "inputs": [],
       "outputs": [],
-      "title": "配置说明 / Overlap settings",
+      "title": "重叠帧数 / Overlap Frames",
       "widgets_values": [
-        "**重叠帧数 / Overlap Frames**\n\n仅修改 Tail Pins 的 `overlap_frames`。默认 3；可改为 1、5 等。0 表示直接拼接。示例会按实际段长自动取 A 的尾帧，裁去 B 开头对应的画面和音频。\n\nSet the count once on Tail Pins. It controls the tail pins and both cuts. Leave at least one frame of B."
+        "**中文**　只改 Tail Pins 的 `overlap_frames`，默认 3，可设 1、5 等。0 表示直接拼接。自动取 A 的尾帧，并裁掉 B 开头对应的画面和音频。B 至少留一帧。\n\n**English**　Set `overlap_frames` on Tail Pins (default 3, try 1 or 5). Use 0 for a direct cut. The workflow pins the tail of A and trims matching video and audio from B. Leave at least one frame of B."
       ],
       "widgets_values_named": {
-        "text": "**重叠帧数 / Overlap Frames**\n\n仅修改 Tail Pins 的 `overlap_frames`。默认 3；可改为 1、5 等。0 表示直接拼接。示例会按实际段长自动取 A 的尾帧，裁去 B 开头对应的画面和音频。\n\nSet the count once on Tail Pins. It controls the tail pins and both cuts. Leave at least one frame of B."
+        "text": "**中文**　只改 Tail Pins 的 `overlap_frames`，默认 3，可设 1、5 等。0 表示直接拼接。自动取 A 的尾帧，并裁掉 B 开头对应的画面和音频。B 至少留一帧。\n\n**English**　Set `overlap_frames` on Tail Pins (default 3, try 1 or 5). Use 0 for a direct cut. The workflow pins the tail of A and trims matching video and audio from B. Leave at least one frame of B."
       },
       "color": "#432",
       "bgcolor": "#653"
@@ -1658,7 +1635,7 @@
         160
       ],
       "flags": {},
-      "order": 16,
+      "order": 17,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1708,7 +1685,7 @@
         74
       ],
       "flags": {},
-      "order": 17,
+      "order": 18,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1749,7 +1726,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 18,
+      "order": 19,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1806,7 +1783,7 @@
     },
     {
       "id": 36,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1821,12 +1798,78 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n重叠帧数须小于每段帧数。\n\nChoose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nKeep overlap shorter than each segment."
+        "**中文**　选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。  \n重叠帧数须小于每段帧数。\n\n**English**　Choose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).  \nKeep overlap shorter than each segment."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
-      "order": 19
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "order": 20
+    },
+    {
+      "id": 37,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        370,
+        145
+      ],
+      "size": [
+        325,
+        112
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 28
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "links": [
+            2,
+            9
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
     }
   ],
   "links": [
@@ -1936,7 +1979,7 @@
     ],
     [
       2,
-      1,
+      37,
       0,
       7,
       1,
@@ -1944,7 +1987,7 @@
     ],
     [
       9,
-      1,
+      37,
       0,
       13,
       1,
@@ -2045,6 +2088,14 @@
       5,
       2,
       "INT"
+    ],
+    [
+      28,
+      1,
+      0,
+      37,
+      0,
+      "IMAGE"
     ]
   ],
   "floatingLinks": null,

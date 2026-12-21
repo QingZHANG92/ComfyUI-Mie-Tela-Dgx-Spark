@@ -171,6 +171,14 @@ class TelaRefineRequestTest(unittest.TestCase):
             joint = build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9, audio_history_steps=36)
             self.assertTrue(torch.all(joint["mask_audio"][..., :36] == 0))
             self.assertTrue(torch.all(joint["mask_audio"][..., 36:] == 1))
+            # The three-segment example carries 39 frames into a 124-frame render.
+            clip = torch.zeros(1, 24, 37, 4, 4)
+            prefix = temporal_noise_mask({"noise_mask": torch.tensor([0.] * 12 + [1.] * 25)}, clip)
+            continued = build_request(clip, torch.ones(1, 32, 2, 207), positive, torch.tensor([1., 0.]),
+                                      seed=9, video_mask=prefix, audio_history_steps=65)
+            self.assertTrue(torch.equal(continued["mask_video"], prefix[0].expand_as(clip[0])))
+            self.assertFalse(continued["mask_audio"][..., :65].any())
+            self.assertTrue(torch.all(continued["mask_audio"][..., 65:] == 1))
             with self.assertRaisesRegex(ValueError, "Audio history"):
                 build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9, audio_history_steps=65)
             mask = temporal_noise_mask({"noise_mask": torch.tensor([0., 1.])}, video)

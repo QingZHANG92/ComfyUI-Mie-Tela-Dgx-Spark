@@ -1,7 +1,7 @@
 {
   "id": "d78a5656-6c1d-460c-89f9-b7abadbd8a17",
   "revision": 0,
-  "last_node_id": 18,
+  "last_node_id": 19,
   "last_link_id": 23,
   "nodes": [
     {
@@ -155,7 +155,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             3
           ]
@@ -294,7 +293,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -398,7 +396,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             16
           ]
@@ -516,7 +513,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             19
           ]
@@ -650,7 +646,6 @@
           "shape": null,
           "type": "MIE_TELA_MODEL",
           "pos": null,
-          "slot_index": null,
           "links": [
             10
           ]
@@ -945,7 +940,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -961,7 +955,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             18
           ]
@@ -979,7 +972,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             17
           ]
@@ -997,7 +989,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1077,7 +1068,6 @@
           "shape": null,
           "type": "STRING",
           "pos": null,
-          "slot_index": null,
           "links": [
             11
           ]
@@ -1170,7 +1160,6 @@
           "shape": null,
           "type": "MIE_TELA_FL2VA_REFERENCES",
           "pos": null,
-          "slot_index": null,
           "links": [
             12
           ]
@@ -1179,21 +1168,21 @@
     },
     {
       "id": 12,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         65,
-        102
+        32
       ],
       "size": [
-        235,
-        135
+        315,
+        270
       ],
       "flags": {},
       "order": 7,
       "mode": 0,
-      "showAdvanced": null,
+      "showAdvanced": true,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -1207,26 +1196,9 @@
           "nameLocked": null,
           "removable": null,
           "shape": null,
-          "type": "COMBO",
+          "type": "COMFY_DYNAMICCOMBO_V3",
           "widget": {
             "name": "vram_budget"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "Custom VRAM Budget",
-          "locked": null,
-          "name": "custom_vram_budget",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "STRING",
-          "widget": {
-            "name": "custom_vram_budget"
           },
           "link": null
         },
@@ -1294,41 +1266,46 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             13
           ]
         }
       ],
       "widgets_values": [
-        "auto",
-        "7230mb",
+        "Custom",
+        7230,
+        "MB",
         "default",
         false,
         "Automatic",
         "default",
+        "auto",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
-        "vram_budget": "auto",
-        "custom_vram_budget": "7230mb",
+        "vram_budget": "Custom",
+        "vram_budget.amount": 7230,
+        "vram_budget.unit": "MB",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
-        "ram_budget": "auto"
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
       }
     },
     {
       "id": 13,
       "type": "MieTelaWindowSettings",
       "pos": [
-        335,
-        102
+        405,
+        32
       ],
       "size": [
-        240,
-        205
+        198,
+        244
       ],
       "flags": {},
       "order": 8,
@@ -1487,7 +1464,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             14
           ]
@@ -1516,12 +1492,12 @@
       "id": 14,
       "type": "MieTelaPreviewSettings",
       "pos": [
-        610,
-        102
+        632,
+        32
       ],
       "size": [
-        230,
-        178
+        219,
+        214
       ],
       "flags": {},
       "order": 9,
@@ -1663,7 +1639,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             15
           ]
@@ -1846,7 +1821,7 @@
     },
     {
       "id": 18,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1861,12 +1836,39 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "order": 14
+    },
+    {
+      "id": 19,
+      "type": "MarkdownNote",
+      "pos": [
+        910,
+        32
+      ],
+      "size": [
+        705,
+        300
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "**中文**　在 Runtime Settings 中，GPU Limit 选 default 沿用运行时设置，选 Custom 后可用滑块设为 60%。显存预算为 7230 MB。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　In Runtime Settings, choose default for GPU Limit or select Custom and set the slider to 60%. VRAM Budget is set to 7230 MB. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+      ],
+      "title": "运行与预览 / Runtime and Preview",
       "color": "#374351",
       "bgcolor": "#252f39",
-      "order": 14
+      "order": 15,
+      "widgets_values_named": {
+        "text": "**中文**　在 Runtime Settings 中，GPU Limit 选 default 沿用运行时设置，选 Custom 后可用滑块设为 60%。显存预算为 7230 MB。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　In Runtime Settings, choose default for GPU Limit or select Custom and set the slider to 60%. VRAM Budget is set to 7230 MB. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+      }
     }
   ],
   "links": [
@@ -2000,7 +2002,7 @@
         -458,
         40,
         438,
-        860
+        966
       ],
       "color": "#395994",
       "flags": {}
@@ -2010,9 +2012,9 @@
       "title": "Sampler Options",
       "bounding": [
         40,
-        40,
+        -42,
         835,
-        270
+        365
       ],
       "color": "#586574",
       "flags": {}
@@ -2238,10 +2240,10 @@
       }
     ],
     "ds": {
-      "scale": 0.72,
+      "scale": 0.66,
       "offset": [
-        523,
-        25
+        559,
+        153
       ]
     }
   },
